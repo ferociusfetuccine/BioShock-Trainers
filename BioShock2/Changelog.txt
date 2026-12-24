@@ -1,0 +1,16 @@
+RAPTURE  |  BioShock 2 Legacy Trainer
+=====================================
+
+v1.0.0  -  Initial public release
+--------------------------------
+BioShock 2 Legacy Edition  |  Steam build 27329463
+
+- Seven independent controls for Health, EVE, ADAM, Money, Ammo/Fuel,
+  No Reload and Accelerated Research.
+- Health and EVE follow upgrades. Ammo/Fuel tracks newly detected supplies.
+- No Reload draws from reserve for five firearms and 15 ammo types.
+- Research progress shows all nine categories.
+- Optional Resume after loads keeps selections for the current game session.
+- Optional local gameplay logs include inventory changes, refills, magazine
+  transfers, research events and manual markers.
+- All off clears active and pending controls, including resume.
