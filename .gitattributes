@@ -1,0 +1,6 @@
+# Preserve embedded resources and the original packaged text files byte for byte.
+*.png binary
+*.xaml -text
+*.txt -text
+*.tsv -text
+*.cmd text eol=crlf
