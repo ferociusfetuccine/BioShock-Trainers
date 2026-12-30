@@ -18,6 +18,7 @@ sealed class GameplayLog : IDisposable {
     Snapshot previous, inventory;
     string status;
     int segments, marks, verified;
+    int eveVerified,eveBefore,eveAfter,eveMisses,evePending;
     bool gap,dirty;
     string inventoryError;
     DateTime nextFlush;
@@ -57,6 +58,7 @@ sealed class GameplayLog : IDisposable {
     public void Start(string folder,bool[] active,Snapshot current,string currentStatus) {
         if(Recording)return;
         Error=null;FileName=null;segments=marks=verified=0;
+        eveVerified=eveBefore=eveAfter=eveMisses=evePending=0;
         previous=inventory=null;status=null;gap=false;dirty=false;
         weapons.Clear();supplies.Clear();
         try {
@@ -69,6 +71,7 @@ sealed class GameplayLog : IDisposable {
         Write("GUIDE","MAGAZINE = loaded and reserve. NO RELOAD = verified magazine transfer with unchanged total.");
         Write("GUIDE","BASELINE = already visible. NEW = first seen during continuous observation. A gain can have several causes.");
         Write("GUIDE","Ammo numbers are slots within each weapon. TRACK = target set. REFILL = verified by reading the value back.");
+        Write("GUIDE","EVE RETRY = EVE fell during checks. UNVERIFIED = mismatch counted toward the three-miss stop. No plasmid is identified.");
         string[] labels={"Health","EVE","ADAM","Money","Ammo/Fuel"};
         Write("SWITCHES",String.Join(" | ",labels.Select((label,k)=>label+(active[k]?" on":" off"))));
         State(currentStatus);
@@ -80,6 +83,7 @@ sealed class GameplayLog : IDisposable {
     }
     public void Boundary(string reason){
         if(!Recording)return;
+        EndEveRetry("campaign interrupted");
         if(previous!=null)Write("BREAK",reason);
         previous=inventory=null;gap=false;
     }
@@ -105,11 +109,34 @@ sealed class GameplayLog : IDisposable {
         if(f.Kind==Feature.Ammo)GetSupply(f.Label).Tracked=true;
         Write("TRACK",f.Label+" | current "+Number(f.Value)+" | target "+Number(floor));
     }
+    static string Evidence(Field source,float target,ChangeResult result){
+        return result.Stage+" | sampled "+Number(source.Value)+" | target "+Number(target)+
+            (result.Immediate.HasValue?" | immediate "+Number(result.Immediate.Value):"")+
+            " | observed "+(float.IsNaN(result.Observed)?"unavailable":Number(result.Observed));
+    }
+    public void EveRetry(Field f,float target,ChangeResult result,string next){
+        if(!Recording)return;
+        if(result.Status==ChangeStatus.EveBeforeWrite)eveBefore++;else eveAfter++;
+        evePending++;
+        Write("EVE RETRY",Evidence(f,target,result)+" | "+next);
+    }
+    public void EndEveRetry(string outcome){
+        if(!Recording || evePending==0)return;
+        Write("EVE RETRY END",outcome+" | "+Count(evePending,"retry event"));
+        evePending=0;
+    }
+    public void Unverified(Field f,float target,ChangeResult result,int misses){
+        if(!Recording)return;
+        if(f.Kind==Feature.Eve)eveMisses++;
+        Write("UNVERIFIED",f.Label+" | "+Evidence(f,target,result)+" | miss "+misses+"/3"+
+            (misses>=3?" | stopping refills":" | recheck next sample"));
+    }
     public void Refill(Field f,float target) {
         if(!Recording)return;
         verified++;
         if(f.Kind==Feature.Ammo)GetSupply(f.Label).Refills++;
         Write("REFILL",f.Label+" | "+Number(f.Value)+" -> "+Number(target)+" verified");
+        if(f.Kind==Feature.Eve){eveVerified++;EndEveRetry("refill verified");}
     }
     public void MagazineState(Snapshot s,int capacity){
         if(!Recording || s.Equipped==null)return;
@@ -196,7 +223,10 @@ sealed class GameplayLog : IDisposable {
     }
     public void Dispose() {
         if(!Recording)return;
+        EndEveRetry("log stopped");
         Write("SUMMARY",Count(segments,"segment")+" | "+Count(weapons.Count,"weapon")+" | "+Count(supplies.Count,"ammo/fuel type")+" | "+Count(verified,"total verified refill"));
+        Write("EVE SUMMARY",Count(eveVerified,"verified refill")+" | pre-write retries "+eveBefore+
+            " | drops after readback "+eveAfter+" | unverified "+eveMisses);
         if(weapons.Count>0)Write("WEAPONS",String.Join(", ",weapons));
         foreach(var item in supplies)
             Write("COVERAGE",item.Key+" | "+(item.Value.Tracked?"tracked":"seen only")+" | "+Count(item.Value.Refills,"verified refill"));

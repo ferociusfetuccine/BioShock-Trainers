@@ -19,6 +19,7 @@ sealed class ResearchFrame {
     internal readonly long[] Keys=new long[9];
     internal readonly int[] Scores=new int[9],Ranks=new int[9],Requests=new int[9];
     internal bool Filming {get{return Index>=0;}}
+    internal bool Complete {get{return Array.TrueForAll(Ranks,r=>r==4);}}
     internal bool Available {get{return Array.Exists(Ranks,r=>r<4) && !Array.Exists(Requests,r=>r!=0);}}
     internal bool SameOwner(ResearchFrame other){
         if(other==null || !Owner.Equals(other.Owner) || Camera!=other.Camera || Manager!=other.Manager ||
@@ -52,7 +53,8 @@ sealed partial class Game : IResearchSource {
     }
     bool researchChecked;
     public ResearchFrame ReadResearch(Snapshot s){
-        if(s.Camera==0)return null;
+        // The camera address may have been found before the inventory read failed.
+        if(s.Camera==0 || s.AmmoUnavailable)return null;
         if(!researchChecked){CheckResearchCode();researchChecked=true;}
         long p=s.Owner.Player;
         long m=ObjectAt(p+0xa00,0x11e140d8);

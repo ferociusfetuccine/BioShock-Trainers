@@ -1,4 +1,4 @@
-RAPTURE  |  BioShock 2 Legacy Trainer  |  v1.0.0
+RAPTURE  |  BioShock 2 Legacy Trainer  |  v1.0.2
 ================================================
 
 Single-player main campaign  |  Windows x64  |  .NET Framework 4.x with WPF
@@ -23,11 +23,20 @@ Getting started
    changes already made. To uninstall, close the trainer and remove its
    extracted files. Keep any gameplay logs you want.
 
+Upgrading? Close the old trainer, run v1.0.2 and select your
+controls again. Turn on Accelerated Research while the camera is idle.
+
 Campaign controls
 -----------------
 Unlimited Health and Unlimited EVE follow capacity upgrades. Refills happen
 between game updates. A lethal hit or automatic EVE injection can happen
 before the next refill.
+
+For continuous plasmid use, leave Unlimited EVE on. If EVE falls during
+the checks before a refill, the trainer takes a fresh reading and can
+retry once immediately. It checks the player and capacity again. If EVE
+is still changing, the trainer checks again on the next update. The same
+logic applies across plasmids and needs no extra switch.
 
 Unlimited ADAM keeps at least 500 ADAM. Unlimited Money refills to at least
 your base wallet limit. You still need enough for each purchase.
@@ -52,6 +61,14 @@ finish before loading a save. Very short films may be missed. A request
 already sent can take effect even after switching off. Use Progress to
 check the nine categories and the game screen to confirm rewards.
 
+If the weapon list or camera disappears during play, Accelerated Research
+stays selected in amber. It waits for a valid idle camera before resuming.
+Let any interrupted recording finish and start a fresh one. You can switch
+off the amber control to cancel. If a level request was already sent and
+its result cannot be verified, research switches off to avoid repeating it.
+Check your progress before enabling it again. Once all nine categories are
+complete, the switch turns off automatically.
+
 Loads and logging
 -----------------
 Resume after loads is optional. It applies your selections to ANY campaign
@@ -62,7 +79,24 @@ All off clears pending selections and disables resume.
 Start log records locally in the Logs folder beside the EXE. Mark adds a
 timestamp and inventory snapshot. Stop log writes the summary. Open logs
 opens the folder. REFILL records a verified inventory or resource refill.
-NO RELOAD records a verified magazine transfer. Logging starts off.
+NO RELOAD records a verified magazine transfer. Search for WAIT and AUTO
+RESUME to see pauses and recovery. RESEARCH UNVERIFIED flags an uncertain
+result or camera error. Logging starts off.
+
+Reading the EVE log
+-------------------
+EVE RETRY shows the check stage and the EVE readings. A drop before a
+write can trigger a fresh attempt. A drop after a confirmed target can
+also trigger a recheck if EVE is still above its starting value.
+EVE RETRY END reports the outcome. Only a fully verified refill counts
+toward REFILL. EVE SUMMARY separates refills, retries and mismatches.
+
+UNVERIFIED shows the check stage, values and miss count. Three unresolved
+mismatches for the same resource stop the controls. EVE retries do not
+add to or erase that count. If this happens, pause the game, check that
+the trainer has reconnected and review your values before re-enabling.
+To report a problem, use Mark before holding a plasmid and after release.
+Include its name and level in your report. The log cannot identify it.
 
 Compatibility and testing
 -------------------------
@@ -70,10 +104,19 @@ The trainer reads and changes the running game's memory. It does not edit
 game files or save files directly. If the build is rejected, check your
 game version. Keep only one copy of the game and trainer open.
 
-The public build passed 493 offline checks and panel tests. The same
-gameplay code was tested on one PC with all 15 supported firearm ammo
-types and a same-save reload. Other PCs, DLC, a full campaign, travel to
-another level and every individual research reward remain unverified.
+This release passed 579 offline checks, panel tests and two simulations
+using 2,170 recorded EVE decreases. The timing of the extra decreases was
+simulated because earlier logs did not record the check stage.
+
+On one PC, the player tested continuous use of Electro Bolt 3, Incinerate 3
+and Winter's Blast 3 in that order. The trainer logged 1,715 verified EVE
+refills. All 74 retries recovered, with no verification warnings during
+those holds. Plasmid names come from the player's test sequence.
+
+Earlier live tests on one PC covered 15 firearm ammo types and a same-save
+reload. Camera recovery during an interruption is simulation-tested only.
+Other PCs, DLC, full campaign playthroughs, level travel and individual
+research rewards have not been verified for this release.
 
 This is an unofficial fan tool. OpenAI Codex generated the trainer code
 and interface under human direction and helped write this documentation.

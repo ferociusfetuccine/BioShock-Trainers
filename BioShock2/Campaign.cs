@@ -71,9 +71,26 @@ sealed class Snapshot {
     public Field Get(Feature kind) {return Fields.Find(x=>x.Kind==kind);}
 }
 
+// A changed value before a write is different from a failed readback.
+// The default struct is deliberately a mismatch, never a successful refill.
+enum ChangeStatus { Mismatch, Verified, EveBeforeWrite, EveAfterReadback }
+struct ChangeResult {
+    public readonly ChangeStatus Status;
+    public readonly string Stage;
+    public readonly float Observed;
+    public readonly float? Immediate;
+    public bool Verified {get{return Status==ChangeStatus.Verified;}}
+    public ChangeResult(ChangeStatus status,string stage,float observed,float? immediate=null){
+        Status=status;Stage=stage;Observed=observed;Immediate=immediate;
+    }
+    public static ChangeResult Checked(bool ok,float observed){
+        return new ChangeResult(ok?ChangeStatus.Verified:ChangeStatus.Mismatch,"verification",observed);
+    }
+}
+
 interface ICampaign {
     Snapshot Sample();
-    bool Change(Snapshot expected, Field field, float target);
+    ChangeResult Change(Snapshot expected, Field field, float target);
 }
 
 // Only for a lost campaign detected before an attempted write. A failure once
@@ -253,30 +270,57 @@ sealed partial class Game : ICampaign {
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool WriteProcessMemory(SafeProcessHandle h,IntPtr addr,byte[] data,IntPtr size,out IntPtr written);
 
-    // A racing pickup or cost invalidates this attempt. Never replay old bytes.
-    public bool Change(Snapshot expected, Field field, float target) {
+    public ChangeResult Change(Snapshot expected, Field field, float target) {
+        return ApplyChange(expected,field,target,Sample,ReadValue,WriteValue);
+    }
+    float ReadValue(Field field){
+        return field.Kind==Feature.Health || field.Kind==Feature.Eve ? F(field.Address) : U(field.Address);
+    }
+    bool WriteValue(Field field,byte[] bytes){
+        IntPtr written;
+        return WriteProcessMemory(handle,(IntPtr)field.Address,bytes,(IntPtr)4,out written) && written.ToInt64()==4;
+    }
+    static ChangeResult BeforeChange(Field f,float target,float value,string stage){
+        // Only a strictly lower, valid EVE reading on a refill is retryable.
+        // In particular an upgrade, gain, invalid number or stale owner is not drain.
+        bool drain=f.Kind==Feature.Eve && target>f.Value && f.Valid(value) && value<f.Value;
+        return new ChangeResult(drain?ChangeStatus.EveBeforeWrite:ChangeStatus.Mismatch,stage,value);
+    }
+    // Live and simulated campaigns share the entire validation and write sequence.
+    internal static ChangeResult ApplyChange(Snapshot expected,Field field,float target,
+            Func<Snapshot> sample,Func<Field,float> read,Func<Field,byte[],bool> write) {
         Need(field.Valid(target) && target>0 && expected.Find(field.Address)==field,"Invalid target.");
         Snapshot before;
-        try {before=Sample();}
+        try {before=sample();}
         catch(InvalidOperationException e){throw new CampaignChangingException(e.Message);}
         Field current=before.Find(field.Address);
         if(!before.Owner.Equals(expected.Owner))throw new CampaignChangingException("Resource owner changed.");
         // Let the next poll discover upgrades and inventory replacements.
         // Never write through an outdated snapshot, even for the same player.
-        if(field.UpgradedTo(current) || (field.Kind==Feature.Ammo && !field.Same(current)))return false;
+        if(field.UpgradedTo(current) || (field.Kind==Feature.Ammo && !field.Same(current)))
+            return new ChangeResult(ChangeStatus.Mismatch,"resource changed before write",current==null?float.NaN:current.Value);
         Need(field.Same(current),"Resource changed.");
-        if(current.Value!=field.Value)return false;
+        if(current.Value!=field.Value)return BeforeChange(field,target,current.Value,"pre-write sample");
         bool real=field.Kind==Feature.Health || field.Kind==Feature.Eve;
         byte[] bytes=real?BitConverter.GetBytes(target):BitConverter.GetBytes((int)target);
-        if((real?F(field.Address):U(field.Address))!=field.Value)return false;
-        IntPtr written;
-        Need(WriteProcessMemory(handle,(IntPtr)field.Address,bytes,(IntPtr)4,out written) && written.ToInt64()==4,
-            "Write failed. Refills stopped.");
-        Snapshot after=Sample();
+        float guard=read(field);
+        if(field.Kind==Feature.Eve)Need(field.Valid(guard),"Invalid EVE before write. Refills stopped.");
+        if(guard!=field.Value)return BeforeChange(field,target,guard,"final pre-write check");
+        Need(write(field,bytes),"Write failed. Refills stopped.");
+        // Prove the target was actually present before attributing a later drop
+        // to further use. A low final reading alone cannot establish this.
+        bool eve=field.Kind==Feature.Eve && target>field.Value;
+        float? immediate=eve?(float?)read(field):null;
+        if(eve)Need(field.Valid(immediate.Value),"Invalid EVE readback. Refills stopped.");
+        Snapshot after=sample();
         Field result=after.Find(field.Address);
         Need(after.Owner.Equals(expected.Owner),"Owner changed during verification.");
-        if(field.UpgradedTo(result) || (field.Kind==Feature.Ammo && !field.Same(result)))return false;
+        if(field.UpgradedTo(result) || (field.Kind==Feature.Ammo && !field.Same(result)))
+            return new ChangeResult(ChangeStatus.Mismatch,"resource changed after write",result==null?float.NaN:result.Value,immediate);
         Need(field.Same(result),"Resource changed during verification.");
-        return result.Value==target;
+        if(result.Value==target)return ChangeResult.Checked(true,result.Value);
+        if(eve && immediate==target && result.Value<target && result.Value>field.Value)
+            return new ChangeResult(ChangeStatus.EveAfterReadback,"after target readback",result.Value,immediate);
+        return new ChangeResult(ChangeStatus.Mismatch,"post-write verification",result.Value,immediate);
     }
 }

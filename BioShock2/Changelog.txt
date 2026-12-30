@@ -1,6 +1,29 @@
 RAPTURE  |  BioShock 2 Legacy Trainer
 =====================================
 
+v1.0.2  -  Continuous EVE use and gameplay logging
+--------------------------------------------------
+- Unlimited EVE rechecks a falling value before writing. It can retry
+  once immediately and makes at most one EVE write per update.
+- The trainer checks EVE immediately after writing and again with the
+  full player data. A confirmed refill followed by a partial drop can
+  be retried without counting a verification failure.
+- The log shows the check stage, EVE readings, retry outcome and totals.
+  Unresolved mismatches still count toward the three-miss stop.
+- Live test on one PC with Electro Bolt 3, Incinerate 3 and Winter's
+  Blast 3 recorded 1,715 verified EVE refills. All 74 retries recovered.
+- No new hotkeys or settings. Existing switches and resume behavior apply.
+
+v1.0.1  -  Accelerated Research recovery
+----------------------------------------
+- Fixed Accelerated Research turning off when the weapon list temporarily
+  disappeared during a campaign. The switch now waits in amber and resumes
+  when the game reports a valid idle camera.
+- Discards interrupted recordings and skips films already underway on
+  recovery. An unconfirmed level request still stops research without retry.
+- Logs the reason for a camera pause, automatic recovery and completion.
+- Loading another save still requires Resume after loads to keep selections.
+
 v1.0.0  -  Initial public release
 --------------------------------
 BioShock 2 Legacy Edition  |  Steam build 27329463

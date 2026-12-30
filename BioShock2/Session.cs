@@ -59,6 +59,7 @@ sealed class Session : IDisposable {
     public void Toggle(Feature kind,bool enable) {
         int k=(int)kind;
         if(!enable) {
+            if(kind==Feature.Eve)Journal.EndEveRetry("switched off");
             if(Pending[k])Journal.Write("CANCEL",names[k]);
             Pending[k]=false;
             if(!Connected && !Waiting && Status=="Waiting to resume"){
@@ -155,6 +156,44 @@ sealed class Session : IDisposable {
         for(int i=0;i<4;i++)if(!prior.Fields[i].Same(now.Fields[i]))return false;
         return true;
     }
+    void Refill(ICampaign link,Snapshot s,Field f,Hold h){
+        Field source=f;
+        var result=link.Change(s,source,h.Floor);
+        if(f.Kind==Feature.Eve && result.Status==ChangeStatus.EveBeforeWrite){
+            // No write took place. Allow ONE fresh attempt, with a full sample,
+            // the original owner and capacity, and all normal guards repeated.
+            Journal.EveRetry(source,h.Floor,result,"resample now");
+            Snapshot fresh;
+            try{fresh=link.Sample();}
+            catch(InvalidOperationException ex){throw new CampaignChangingException(ex.Message);}
+            if(!fresh.Owner.Equals(s.Owner))throw new CampaignChangingException("Resource owner changed during EVE retry.");
+            source=fresh.Find(f.Address);
+            if(f.UpgradedTo(source)){
+                Journal.EndEveRetry("capacity changed");
+                return; // next poll rebases the target
+            }
+            if(!f.Same(source))throw new InvalidOperationException("EVE changed during retry.");
+            if(source.Value>result.Observed){
+                Journal.Write("EVE RECHECK","EVE rose to "+GameplayLog.Number(source.Value)+" | recheck next sample");
+                return;
+            }
+            result=link.Change(fresh,source,h.Floor);
+        }
+        if(f.Kind==Feature.Eve && (result.Status==ChangeStatus.EveBeforeWrite ||
+                                   result.Status==ChangeStatus.EveAfterReadback)){
+            // Continuous drain neither consumes nor clears a genuine miss.
+            // Never make a second write in the same poll.
+            Journal.EveRetry(source,h.Floor,result,"next sample");
+            return;
+        }
+        if(!result.Verified){
+            Journal.Unverified(source,h.Floor,result,++h.Misses);
+            if(h.Misses>=3)throw new InvalidOperationException("Repeated verification mismatch. Refills stopped.");
+            return;
+        }
+        Journal.Refill(source,h.Floor);
+        f.Value=h.Floor;h.Misses=0;Refills[(int)f.Kind]++;
+    }
     internal void Poll(ICampaign link) {
         try {
             Snapshot s;
@@ -208,6 +247,7 @@ sealed class Session : IDisposable {
                 else if(prior.UpgradedTo(f)) {
                     // Rebase on the upgrade. Never restore an obsolete over-cap
                     // balance that the game reset when applying the purchase.
+                    if(f.Kind==Feature.Eve)Journal.EndEveRetry("capacity changed");
                     targets[pair.Key]=NewHold(f);
                     Journal.Track(f,targets[pair.Key].Floor);
                 } else if(!prior.Same(f)) {
@@ -227,14 +267,12 @@ sealed class Session : IDisposable {
                 }
                 if(f.Value>h.Floor)Journal.Track(f,f.Value);
                 h.Floor=Math.Max(h.Floor,f.Value);
-                if(f.Value>=h.Floor) {h.Misses=0;continue;}
-                if(!link.Change(s,f,h.Floor)) {
-                    Journal.Write("UNVERIFIED",f.Label+" | target "+GameplayLog.Number(h.Floor)+" | retry or recheck next sample");
-                    if(++h.Misses>=3)throw new InvalidOperationException("Repeated verification mismatch. Refills stopped.");
+                if(f.Value>=h.Floor) {
+                    if(f.Kind==Feature.Eve)Journal.EndEveRetry("target already reached");
+                    h.Misses=0;
                     continue;
                 }
-                Journal.Refill(f,h.Floor);
-                f.Value=h.Floor; h.Misses=0; Refills[k]++;
+                Refill(link,s,f,h);
             }
             // Inventory refills run first. Only their verified totals may be used.
             Reload.Poll(link as IMagazineSource,s);

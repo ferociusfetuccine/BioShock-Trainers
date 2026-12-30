@@ -26,18 +26,21 @@ sealed class ResearchControl {
     }
     void IdleNote(){
         Note=Current.Available?(Enabled?"Ready. Film a subject and earn points.":"Aim for one level per scored recording."):
-            Array.TrueForAll(Current.Ranks,r=>r==4)?"All research complete.":"Game has a pending research request.";
+            Current.Complete?"All research complete.":"Game has a pending research request.";
     }
     void ClearFilm(){film=null;attempted=submitted=false;goal=0;}
-    public void Reset(bool resume){
+    // The camera is part of the weapon list. It can disappear while the
+    // player stays connected. Keep only the selection, never the old film.
+    void DiscardCamera(bool resume,string reason){
         bool keep=resume && (Waiting || Enabled) && !submitted;
-        if(submitted)log.Write("RESEARCH UNVERIFIED","Campaign changed before result. No replay.");
-        if(keep && !Waiting)log.Write("WAIT","Accelerated Research | waiting for an idle camera");
+        if(submitted)log.Write("RESEARCH UNVERIFIED",reason+" before result. No replay.");
+        if(keep && !Waiting)log.Write("WAIT","Accelerated Research | "+reason+" | waiting for an idle camera");
         if(!keep)Toggle(false);
         Enabled=false;Waiting=keep;
         ClearFilm();Current=null;error=null;Confirmed=0;
         Note=Waiting?"Waiting for an idle camera. Switch off to cancel.":"Collect the research camera first.";
     }
+    public void Reset(bool resume){DiscardCamera(resume,"Campaign changed");}
     public void LogCurrent(){
         log.Write("RESEARCH MODE",Enabled?"on":Waiting?"waiting":"off");
         if(Current!=null)for(int i=0;i<9;i++)log.Write("RESEARCH BASELINE",Current.Progress(i));
@@ -59,16 +62,18 @@ sealed class ResearchControl {
         if(source==null)return;
         try{
             var r=source.ReadResearch(s);
-            if(r==null || !r.SameOwner(Current)){
-                if(Current!=null){
-                    if(submitted)log.Write("RESEARCH UNVERIFIED","Camera changed before result. No replay.");
-                    Toggle(false);ClearFilm();
-                }
+            if(Current!=null && (r==null || !r.SameOwner(Current))){
+                // Session.Reset handles actual loads and their opt-in setting.
+                // Only a gap on the same player can recover independently.
+                DiscardCamera(Current.Owner.Equals(s.Owner),s.AmmoUnavailable?"Weapon list unavailable":
+                    r==null?"Camera unavailable":"Camera changed");
+            }
+            if(r==null){
+                Note=Waiting?"Waiting for a camera. Switch off to cancel.":"Collect the research camera first.";
+                return;
+            }
+            if(Current==null){
                 Current=r;
-                if(r==null){
-                    Note=Waiting?"Waiting for a camera. Switch off to cancel.":"Collect the research camera first.";
-                    return;
-                }
                 if(log.Recording)LogCurrent();
             }
             if(error!=null){log.Write("RESEARCH READY","Camera validated");error=null;}
@@ -80,7 +85,11 @@ sealed class ResearchControl {
             if(film!=null && !film.SameFilm(r))Finish(r);
             if(!r.Filming){
                 if(Waiting && CanEnable){Waiting=false;Toggle(true);log.Write("AUTO RESUME","Accelerated Research");}
-                if(!r.Available && Enabled)Toggle(false);
+                if(!r.Available && (Enabled || (Waiting && r.Complete))){
+                    IdleNote();
+                    log.Write("RESEARCH STOP",Note);
+                    Toggle(false);
+                }
                 IdleNote();return;
             }
             int index=r.Index;
