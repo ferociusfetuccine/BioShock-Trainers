@@ -1,11 +1,20 @@
 # BioShock Legacy Trainers
 
-Source for the v1.0.0 Nexus Mods releases of two unofficial Windows x64 utilities for the single-player campaigns. Each folder contains the C# source, resources, a build script, the packaged user guide and SHA-256 checksums.
+Two unofficial Windows x64 trainers for the single-player campaigns. Use **Current Release** to download a ready-to-run ZIP. Each game folder contains the matching C# source, build script, user guide and SHA-256 checksums.
 
 | Release | Nexus archive | Review files | Current Release |
 | --- | --- | --- | --- |
 | [BioShock Legacy Trainer](BioShock/) | `BioShock-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock/build.cmd) · [Checksums](BioShock/SHA256SUMS.txt) · [Guide](BioShock/README.txt) | [Download v1.0.0](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock-v1.0.0/BioShock-Legacy-Trainer-v1.0.0.zip) |
-| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | — |
+| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | [Download v1.0.2](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock2-v1.0.2/BioShock-2-Legacy-Trainer-v1.0.2.zip) |
+
+The Nexus archive column lists the original v1.0.0 filenames. For the earlier BioShock 2 files, see the [v1.0.0 source and checksums](https://github.com/ferociusfetuccine/BioShock-Trainers/tree/ac406ab987cbf6502d669f5a53f5dc0c6d8fdaa0/BioShock2).
+
+## Using BioShock 2 v1.0.2
+
+- Use **BioShock 2 Remastered** on Steam, branded **BioShock 2: Legacy Edition** in game. The trainer checks for `Bioshock2HD.exe` from Steam build `27329463` (game version 1.0.29853). It does not support the separate 2010 release.
+- Use 64-bit Windows with .NET Framework 4.8 and WPF. Extract the ZIP to a writable folder outside the game directory. No installer, mod manager or specific Steam library location is required.
+- Back up your saves, load the main campaign and start `BioShock 2 Legacy Trainer.exe` at the same privilege level as the game. Wait for **Connected / Build matched** before enabling controls. Use English for camera research.
+- Tested on one PC. Other computers and DLC remain unverified. See the [guide](BioShock2/README.txt) and [changelog](BioShock2/Changelog.txt) for features and limitations.
 
 ## What the trainers access
 
