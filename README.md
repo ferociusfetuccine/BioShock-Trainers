@@ -2,10 +2,10 @@
 
 Source for the v1.0.0 Nexus Mods releases of two unofficial Windows x64 utilities for the single-player campaigns. Each folder contains the C# source, resources, a build script, the packaged user guide and SHA-256 checksums.
 
-| Release | Nexus archive | Review files |
-| --- | --- | --- |
-| [BioShock Legacy Trainer](BioShock/) | [BioShock-Legacy-Trainer-v1.0.0.zip](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock-v1.0.0/BioShock-Legacy-Trainer-v1.0.0.zip) | [Build](BioShock/build.cmd) · [Checksums](BioShock/SHA256SUMS.txt) · [Guide](BioShock/README.txt) |
-| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) |
+| Release | Nexus archive | Review files | Current Release |
+| --- | --- | --- | --- |
+| [BioShock Legacy Trainer](BioShock/) | `BioShock-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock/build.cmd) · [Checksums](BioShock/SHA256SUMS.txt) · [Guide](BioShock/README.txt) | [Download v1.0.0](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock-v1.0.0/BioShock-Legacy-Trainer-v1.0.0.zip) |
+| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | — |
 
 ## What the trainers access
 
