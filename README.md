@@ -4,10 +4,10 @@ Two unofficial Windows x64 trainers for the single-player campaigns. Use **Curre
 
 | Release | Nexus archive | Review files | Current Release |
 | --- | --- | --- | --- |
-| [BioShock Legacy Trainer](BioShock/) | `BioShock-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock/build.cmd) · [Checksums](BioShock/SHA256SUMS.txt) · [Guide](BioShock/README.txt) | [Download v1.0.1](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock-v1.0.1/BioShock-Legacy-Trainer-v1.0.1.zip) |
-| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | [Download v1.0.5](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock2-v1.0.5/BioShock-2-Legacy-Trainer-v1.0.5.zip) |
+| [BioShock Legacy Trainer](BioShock/) | `BioShock-Legacy-Trainer-v1.0.1.zip` | [Build](BioShock/build.cmd) · [Checksums](BioShock/SHA256SUMS.txt) · [Guide](BioShock/README.txt) | [Download v1.0.1](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock-v1.0.1/BioShock-Legacy-Trainer-v1.0.1.zip) |
+| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.5.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | [Download v1.0.5](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock2-v1.0.5/BioShock-2-Legacy-Trainer-v1.0.5.zip) |
 
-The Nexus archive column lists the original v1.0.0 filenames. For the earlier BioShock 2 files, see the [v1.0.0 source and checksums](https://github.com/ferociusfetuccine/BioShock-Trainers/tree/ac406ab987cbf6502d669f5a53f5dc0c6d8fdaa0/BioShock2).
+The Nexus archive column lists the current ZIP filenames. For the original v1.0.0 source and checksums, see [BioShock](https://github.com/ferociusfetuccine/BioShock-Trainers/tree/bioshock-v1.0.0/BioShock) and [BioShock 2](https://github.com/ferociusfetuccine/BioShock-Trainers/tree/ac406ab987cbf6502d669f5a53f5dc0c6d8fdaa0/BioShock2).
 
 ## Using BioShock 2 v1.0.5
 
