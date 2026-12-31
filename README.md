@@ -5,17 +5,17 @@ Two unofficial Windows x64 trainers for the single-player campaigns. Use **Curre
 | Release | Nexus archive | Review files | Current Release |
 | --- | --- | --- | --- |
 | [BioShock Legacy Trainer](BioShock/) | `BioShock-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock/build.cmd) · [Checksums](BioShock/SHA256SUMS.txt) · [Guide](BioShock/README.txt) | [Download v1.0.0](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock-v1.0.0/BioShock-Legacy-Trainer-v1.0.0.zip) |
-| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | [Download v1.0.3](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock2-v1.0.3/BioShock-2-Legacy-Trainer-v1.0.3.zip) |
+| [BioShock 2 Legacy Trainer](BioShock2/) | `BioShock-2-Legacy-Trainer-v1.0.0.zip` | [Build](BioShock2/build.cmd) · [Checksums](BioShock2/SHA256SUMS.txt) · [Guide](BioShock2/README.txt) | [Download v1.0.5](https://github.com/ferociusfetuccine/BioShock-Trainers/releases/download/bioshock2-v1.0.5/BioShock-2-Legacy-Trainer-v1.0.5.zip) |
 
 The Nexus archive column lists the original v1.0.0 filenames. For the earlier BioShock 2 files, see the [v1.0.0 source and checksums](https://github.com/ferociusfetuccine/BioShock-Trainers/tree/ac406ab987cbf6502d669f5a53f5dc0c6d8fdaa0/BioShock2).
 
-## Using BioShock 2 v1.0.3
+## Using BioShock 2 v1.0.5
 
-- On Steam choose **BioShock 2 Remastered**, branded **BioShock 2: Legacy Edition** in game. The reference `BioShock2HD.exe` is version 1.0.29853 from Steam build `27329463`. An identical executable is recognized in any folder. A matching version label alone is insufficient. The separate 2010 release is unsupported.
+- On Steam choose **BioShock 2 Remastered**, branded **BioShock 2: Legacy Edition** in game. The reference `BioShock2HD.exe` is version 1.0.29853 from Steam build `27329463`. An identical executable is recognized in any folder. A different SHA-256 can qualify when only certain resources or packaging differ and Windows verifies the same signing certificate. The code, other data sections and layout must still match. A matching version label alone is insufficient. The separate 2010 release is unsupported.
 - Use 64-bit Windows with .NET Framework 4.8 and WPF. Extract the ZIP to a writable folder outside the game directory. No installer, mod manager or specific Steam library location is required.
-- Back up your saves, load the main campaign and start `BioShock 2 Legacy Trainer.exe` at the same privilege level as the game. Wait for **Connected / Build matched** before enabling controls. Use English for camera research.
+- Back up your saves, load the main campaign and start `BioShock 2 Legacy Trainer.exe` at the same privilege level as the game. Wait for **Connected / Build matched** or **Connected / Layout verified** before enabling controls. Use English for camera research.
 - **If the trainer opens but won't connect**, click **Copy Diagnostics** while the problem is visible. Review the text and include your game store and displayed version in your report. Before connection, the trainer also tries to save `Logs\Startup-diagnostics.txt` beside the EXE. Gameplay logging is optional.
-- v1.0.3 passed offline, panel and process detection tests on one PC. No live campaign was played for this update. Other PCs, stores and DLC remain unverified. See the [guide](BioShock2/README.txt) and [changelog](BioShock2/Changelog.txt).
+- v1.0.5 passed offline, panel and process detection tests on one PC. Extended validation connected to Inner Persephone on the reference Steam game with all seven switches off. The game required a manual process stop during exit. Alternate hash detection was simulated. Other signed variants, PCs, stores and DLC remain unverified. See the [guide](BioShock2/README.txt) and [changelog](BioShock2/Changelog.txt).
 
 ## What the trainers access
 
@@ -28,6 +28,7 @@ Both trainers check the game's executable and use Windows process APIs to read a
 
 ### BioShock 2
 
+- [Compatibility.cs](BioShock2/Compatibility.cs) checks signed game files and reads optional Steam build information. New layout matches start read-only and require 13 live code checks and 12 stable campaign samples before the trainer rechecks the game and enables controls.
 - [Reader.cs](BioShock2/Reader.cs) selects and validates `Bioshock2HD.exe`. [Campaign.cs](BioShock2/Campaign.cs), [NoReload.cs](BioShock2/NoReload.cs) and [Research.cs](BioShock2/Research.cs) contain the memory writes.
 - [Diagnostics.cs](BioShock2/Diagnostics.cs) records the game file fingerprint, store hints and recent connection checks locally. It excludes personal paths, accounts and gameplay. Nothing is uploaded.
 - [Session.cs](BioShock2/Session.cs) applies the selected options. [GameplayLog.cs](BioShock2/GameplayLog.cs) implements optional local gameplay logging.
