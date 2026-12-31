@@ -1,4 +1,4 @@
-RAPTURE  |  BioShock 2 Legacy Trainer  |  v1.0.3
+RAPTURE  |  BioShock 2 Legacy Trainer  |  v1.0.5
 ================================================
 
 Single-player main campaign  |  Windows x64  |  .NET Framework 4.8 with WPF
@@ -18,14 +18,51 @@ Getting started
 3. Start Legacy Edition and load a main campaign save.
    Run "BioShock 2 Legacy Trainer.exe" under the same Windows account
    and privilege level as the game.
-4. Use Alt+Tab to reach the trainer. Wait for Connected / Build matched,
-   check the values and turn on the switches you want. All start off.
+4. Use Alt+Tab to reach the trainer. Wait for Connected / Build matched
+   or Connected / Layout verified. Check the values and turn on the
+   switches you want. All start off.
 5. Click All off or close the trainer to stop new changes. This cannot undo
    changes already made. To uninstall, close the trainer and remove its
    extracted files. Keep any gameplay logs you want.
 
-Upgrading? Close the old trainer, run v1.0.3 and select your
+Upgrading? Close the old trainer, run v1.0.5 and select your
 controls again. Turn on Accelerated Research while the camera is idle.
+
+Automatic game detection
+------------------------
+You can start the trainer before or after launching the game. It looks
+for BioShock2HD.exe, checks the file and running code, and waits for a
+stable campaign player. At a loading screen, follow the game's prompt to
+continue. No build number or hash needs to be entered. Controls start off.
+
+Supported shows the reference release. Detected shows the installed
+Steam build when its matching library manifest is readable. Copy
+Diagnostics includes the installed Windows depot manifest ID when
+available. Neither ID is personal. Missing Steam metadata does not
+block a matching executable. A matching build ID alone is insufficient.
+
+What if the game EXE has a different SHA-256?
+--------------------------------------------
+The trainer checks automatically. You can see the result under Detected.
+
+* Exact match means the whole game file matches the tested release.
+* Signed image match allows a narrow change in signing metadata.
+* Signed layout match allows certain differences in non-executable
+  resources, timestamp, checksum, signing metadata and packaging. The
+  executable code, other data sections and section layout must still
+  match the tested release. Changed code needs separate support.
+
+For both signed matches, Windows must verify the game signature using
+local trust data and the signing certificate must match the reference.
+The trainer never learns or approves an unknown file just from its name,
+version, Steam ID or a hash that someone sends you.
+
+For a layout match, the trainer starts with read-only access. It checks
+13 locations in the running game and waits for 12 consecutive valid
+samples with the same player, inventory owner and capacities. It then
+rechecks the file, loaded code and campaign before enabling controls.
+It repeats this process after a detected load, including when Resume
+after loads is on. Each control keeps its own checks during play.
 
 If the trainer opens but will not connect
 ----------------------------------------
@@ -39,9 +76,12 @@ the main campaign. You can do this before connecting, with logging off.
   edition in your library. If multiple games are detected, keep one open.
 * Game access denied means Windows blocked access. Run both programs as
   the same user at the same privilege level. Keep security protections on.
-* An unrecognized build has a different game file. Even matching version
-  labels can hide different files. Controls stay off. Send the report so
-  the build can be identified. Do not rename or replace the game EXE.
+* Unrecognized game build means the file did not pass the compatibility
+  checks. Even matching version labels can hide different programs.
+  Send the report for review. Do not rename or replace the game EXE.
+* Publisher unverified means the layout matched but the trainer could
+  not confirm the reference certificate and Windows signature locally.
+  Controls stay off. Keep security protections on and send the report.
 * Loaded game code differs means the file matched but a check in memory
   failed. Controls stay off. Include any active mods in your report.
 * Waiting for campaign data can occur in menus or while loading. Wait
@@ -54,7 +94,8 @@ an older report. If Windows or the runtime prevents startup there may be
 no new file. Report the exact message, Windows version and ZIP filename.
 
 The startup report contains the trainer version, game file size and
-SHA-256 when available, numeric Version.ini change number, nearby SDK
+SHA-256 when available, Steam build and depot manifest IDs when available,
+the numeric Version.ini change number, nearby SDK
 hints, error codes and the last 12 connection changes with elapsed time.
 It omits user names, install paths, account IDs, saves and gameplay.
 Nothing is uploaded. If writing fails, Copy Diagnostics still works in
@@ -141,12 +182,25 @@ game version. Keep only one copy of the game and trainer open.
 
 The reference file is 35,681,048 bytes. Its SHA-256 is
 4ED92C550254A0D31822E3EDB0D65B838DD5BDF1A23FA20E5003BEAF59B384A0
-The filename, file size, hash, six checks in memory and campaign checks
-are still required. Store hints and version text cannot authorize writes.
+This SHA-256 identifies the game EXE. The trainer EXE and ZIP have
+separate checksums. All paths require the expected game filename,
+at least six checks in memory and a validated campaign player.
 
-v1.0.3 passed 579 offline checks, 31 diagnostic checks, panel tests and
-two EVE simulations using 2,170 recorded decreases each. The installed
-game file matched the reference. No live campaign was played for v1.0.3.
+v1.0.5 passed 579 offline checks, 105 diagnostic checks, panel tests
+and two EVE simulations using 2,170 recorded decreases each. A test
+build simulated unknown reference hashes against the original signed
+EXE. A separate resource edit passed the structural check and failed
+publisher verification as expected. No altered game was launched.
+
+On one PC the release trainer connected to Inner Persephone with
+Connected / Layout verified on Steam build 27329463. The optional
+--verify-layout argument required the extra checks on the known file.
+It only adds checks. Normal startup selects the checks automatically.
+All seven switches stayed off. This tested connection and readings.
+The game remained on the loading screen after normal close attempts
+and the test process had to be stopped. The cause is unknown. All
+save hashes matched afterward. No second genuine signed variant or
+other store was available to verify.
 
 On v1.0.2, the player tested continuous use of Electro Bolt 3, Incinerate 3
 and Winter's Blast 3 in that order. The trainer logged 1,715 verified EVE

@@ -1,6 +1,34 @@
 RAPTURE  |  BioShock 2 Legacy Trainer
 =====================================
 
+v1.0.5  -  Broader detection for signed Legacy Edition files
+-----------------------------------------------------------
+- A different game EXE hash can now qualify when packaging or resources
+  differ but the code, other sections, layout and signing certificate
+  still match. Windows must validate the signature locally.
+- New layout matches start read-only. The trainer checks 13 live code
+  locations and 12 consecutive campaign samples, then rechecks the game
+  before making controls available. Detected loads repeat these checks.
+- The panel and local diagnostics distinguish layout matches from exact
+  builds and flag an unverified publisher. The seven controls retain
+  their existing safeguards. No manual hash entry is required.
+- Tested the extended connection on the Steam reference with all controls
+  off. Alternate hash detection was simulated. The game required a manual
+  process stop during exit. See README.txt for scope and limitations.
+
+v1.0.4  -  Automatic build identification
+-----------------------------------------
+- Detected now shows the installed Steam build when available. The
+  startup report includes the Windows depot manifest ID. Both come
+  from the game library containing the running executable.
+- The same game file still works without Steam metadata. A second
+  check recognizes an equivalent signed image only if the program
+  matches the reference, Windows verifies its signature locally and
+  the signing certificate matches. Different game code stays blocked.
+- Verified automatic connection from startup into Inner Persephone on
+  the reference Steam installation with all seven controls off. No
+  alternate signed file or other store was tested. See README.txt.
+
 v1.0.3  -  Connection diagnostics and build identification
 ----------------------------------------------------------
 - Supported and Detected now show separately. The trainer explains

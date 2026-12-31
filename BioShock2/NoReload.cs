@@ -51,11 +51,14 @@ sealed partial class Game : IMagazineSource {
     public bool TopUp(Snapshot expected,int target){
         return Magazine.Transfer(expected,target,Sample,WriteLoaded);
     }
+    void CheckMagazineCode(){
+        // The HUD reads the magazine from this weapon field on build 27329463.
+        Check(0x110d7ea4,"DB-87-10-05-00-00-B9-01-00-00-00");
+    }
     bool WriteLoaded(Snapshot s,int target){
         long w=s.Gun,p=s.Owner.Player;
         Field f=s.Equipped;
-        // The HUD reads the magazine from this weapon field on build 27329463.
-        Check(0x110d7ea4,"DB-87-10-05-00-00-B9-01-00-00-00");
+        CheckMagazineCode();
         if(U(p+4)!=s.Owner.Index || U(w)!=s.GunTable+Delta || U(w+4)!=s.GunIndex ||
             U(w+0x47c)!=p || U(w+0x628)!=s.ClipSize ||
             U(f.Address-0x50)!=f.ItemIndex || U(f.Address-4)!=f.ItemClass ||

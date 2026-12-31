@@ -30,6 +30,7 @@ sealed class Session : IDisposable {
     }
     readonly Dictionary<long,Hold> targets=new Dictionary<long,Hold>();
     Game game;
+    ILayoutGuard confirmed;
     DateTime nextAttempt;
     int stable;
     Snapshot checking;
@@ -105,6 +106,7 @@ sealed class Session : IDisposable {
         targets.Clear();
     }
     void Reset(bool loading=false) {
+        if(confirmed!=null){confirmed.ReleaseLayout();confirmed=null;}
         Research.Reset(loading && ResumeAfterLoads);
         Reload.Reset(loading && ResumeAfterLoads);
         if(loading && ResumeAfterLoads){
@@ -153,7 +155,8 @@ sealed class Session : IDisposable {
             Disconnect("Connection lost");
             Report.Failed(e);
             ShowProblem();
-            nextAttempt=DateTime.UtcNow.AddSeconds(Report.Step==ConnectionStep.Unrecognized?10:2);
+            nextAttempt=DateTime.UtcNow.AddSeconds(
+                Report.Step==ConnectionStep.Unrecognized || Report.Step==ConnectionStep.Publisher?10:2);
         } finally {
             if(Journal.Recording){
                 if(prior!=Report.Revision)LogConnection();
@@ -224,15 +227,38 @@ sealed class Session : IDisposable {
                 Reset(true); candidate=s.Owner;
             }
             if(!Connected){
+                var guard=link as ILayoutGuard;
+                bool extended=guard!=null && guard.Extended;
+                if(extended && s.AmmoUnavailable){
+                    OnHold("Game data unavailable.",true);
+                    return;
+                }
                 // A loading player can have provisional capacities. Require
                 // consecutive matches before constructing any new refill targets.
-                if(Waiting && checking!=null && !SamePlayerFields(checking,s))stable=0;
+                bool strict=Waiting || extended;
+                if(strict && checking!=null && !SamePlayerFields(checking,s))stable=0;
                 checking=s;
-                if(++stable<(Waiting?ResumeSamples:3)){
+                if(++stable<(strict?ResumeSamples:3)){
                     Report.Update(Waiting?ConnectionStep.Resuming:ConnectionStep.Checking);
                     Status=Report.State;
                     Detail=Waiting?"Refills paused while the new player is checked.":"Waiting for a stable player and inventory.";
                     return;
+                }
+                if(extended){
+                    try{guard.ConfirmLayout();}
+                    catch(ConnectionFailure){throw;}
+                    catch(UnauthorizedAccessException){throw new ConnectionFailure(ConnectionStep.Denied);}
+                    catch(System.IO.IOException){throw new ConnectionFailure(ConnectionStep.FileUnreadable);}
+                    catch(Exception){throw new ConnectionFailure(ConnectionStep.Unavailable);}
+                    confirmed=guard;
+                    // File verification may take time. Discard a stale sample
+                    // before any resume or control can use it.
+                    try{s=link.Sample();}
+                    catch(InvalidOperationException e){OnHold(e.Message,true);return;}
+                    if(!s.Owner.Equals(candidate) || s.AmmoUnavailable || !SamePlayerFields(checking,s)){
+                        OnHold("Game data unavailable.",true);
+                        return;
+                    }
                 }
                 checking=null;
             }
@@ -298,7 +324,8 @@ sealed class Session : IDisposable {
             }
             // Inventory refills run first. Only their verified totals may be used.
             Reload.Poll(link as IMagazineSource,s);
-        } catch(CampaignChangingException ex) {OnHold(ex.Message,true);}
+        } catch(ConnectionFailure) {throw;}
+        catch(CampaignChangingException ex) {OnHold(ex.Message,true);}
         catch(Exception ex) {OnHold(ex.Message,false);}
     }
 }

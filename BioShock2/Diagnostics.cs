@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 enum ConnectionStep {
     Starting, StartupFailed, Searching, Missing, Original, Multiple, Inspecting,
     FileUnreadable, Unrecognized, Denied, Unavailable, CodeMismatch, CodeUnreadable,
-    Loading, DataUnavailable, Player, Checking, Resuming, Stopped, Connected, Exited
+    Loading, DataUnavailable, Player, Checking, Resuming, Stopped, Connected, Exited, Publisher
 }
 
 sealed class ConnectionFailure : InvalidOperationException {
@@ -30,11 +30,13 @@ sealed class GameImage {
     public const string FileLabel="BioShock2HD.exe";
     public readonly long Size;
     public readonly string Digest,Change,Store;
-    public bool Match {get{return Size==Bytes && Digest==Game.Hash;}}
+    public readonly SteamRelease Steam;
+    public readonly bool Exact,Signed,Layout,PublisherFailed;
+    public bool Match {get{return !PublisherFailed && (Exact || Signed || Layout);}}
     public static bool Named(string path){
         return String.Equals(Path.GetFileName(path),FileLabel,StringComparison.OrdinalIgnoreCase);
     }
-    // Metadata is a support hint only. Do not read account or launcher files.
+    // Only fixed SDK labels and numeric version fields enter the report.
     static string ReadChange(string folder){
         try{
             using(var f=File.OpenRead(Path.Combine(folder,"Version.ini"))){
@@ -62,22 +64,45 @@ sealed class GameImage {
         }catch(Exception){}
         return "unknown";
     }
-    public GameImage(string path){
+    static string Fingerprint(FileStream f){
+        if(f.Length>256L*1024*1024)return null;
+        using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","");
+    }
+    public static bool Unchanged(string path,string digest){
+        if(digest==null || !Named(path))return false;
+        using(var file=File.OpenRead(path))return Fingerprint(file)==digest;
+    }
+    public GameImage(string path):this(path,false){}
+    public GameImage(string path,bool verifyLayout){
         if(!Named(path))throw new ConnectionFailure(ConnectionStep.Unrecognized);
         string folder=Path.GetDirectoryName(path);
         Change=ReadChange(folder);
         Store=StoreHint(folder);
+        Steam=SteamRelease.Read(folder);
         using(var f=File.OpenRead(path)){
             Size=f.Length;
             // Avoid unbounded reads on unrelated, oversized executables.
-            if(Size<=256L*1024*1024)
-                using(var sha=SHA256.Create())Digest=BitConverter.ToString(sha.ComputeHash(f)).Replace("-","");
+            Digest=Fingerprint(f);
+            Exact=Size==Bytes && Digest==Game.Hash;
+            if(Exact && !verifyLayout)return;
+            if(!verifyLayout && SignedImage.Matches(f)){Signed=true;return;}
+            // The optional extended check can only add requirements, including
+            // for an exact reference file. No switch skips publisher verification.
+            if(GameLayout.Matches(f)){
+                Layout=SignedImage.SamePublisher(f);
+                PublisherFailed=!Layout;
+            }else if(Exact)throw new ConnectionFailure(ConnectionStep.Unrecognized);
         }
     }
     public string Summary {
         get {
-            if(Match)return FileLabel+"  ·  "+Version+" (exact match)";
-            return FileLabel+"  ·  unverified"+(Change==null?"":"  ·  INI change "+Change)+
+            string name=FileLabel+(Steam==null?"":"  ·  Steam build "+Steam.Build);
+            if(PublisherFailed)return name+"  ·  publisher unverified";
+            if(Layout)return (Steam==null?FileLabel:"Steam build "+Steam.Build)+
+                (Exact?"  ·  exact + layout check":"  ·  signed layout match");
+            if(Match)return (Steam==null?FileLabel:"Steam build "+Steam.Build)+"  ·  "+
+                Version+(Exact?" (exact match)":" (signed image match)");
+            return name+"  ·  unverified"+(Change==null?"":"  ·  INI change "+Change)+
                 (Digest==null?"":"  ·  SHA-256 "+Digest.Substring(0,12)+"…");
         }
     }
@@ -95,7 +120,9 @@ sealed class Diagnostics {
     public bool Saved {get;private set;}
     public bool Verified {get;private set;}
     public int Revision {get;private set;}
-    public Diagnostics(){Update(ConnectionStep.Starting);}
+    public readonly bool VerifyLayout;
+    public Diagnostics():this(false){}
+    public Diagnostics(bool verifyLayout){VerifyLayout=verifyLayout;Update(ConnectionStep.Starting);}
     public void Start(string folder){
         try{Directory.CreateDirectory(folder);destination=Path.Combine(folder,FileName);Save();}
         catch(Exception){destination=null;Saved=false;}
@@ -111,6 +138,7 @@ sealed class Diagnostics {
             case ConnectionStep.Inspecting:return "Checking game executable";
             case ConnectionStep.FileUnreadable:return "Cannot read game executable";
             case ConnectionStep.Unrecognized:return "Unrecognized game build";
+            case ConnectionStep.Publisher:return "Publisher unverified";
             case ConnectionStep.Denied:return "Game access denied";
             case ConnectionStep.CodeMismatch:return "Loaded game code differs";
             case ConnectionStep.CodeUnreadable:return "Cannot verify loaded game";
@@ -135,7 +163,8 @@ sealed class Diagnostics {
                 case ConnectionStep.Multiple:return "Keep one copy of BioShock2HD.exe open. The trainer will retry.";
                 case ConnectionStep.Inspecting:return "Reading the game file and checking the loaded code.";
                 case ConnectionStep.FileUnreadable:return "Let the game finish starting. Check file access and copy diagnostics if this persists.";
-                case ConnectionStep.Unrecognized:return "This executable differs from the tested build. Controls are off. Copy diagnostics and report your store.";
+                case ConnectionStep.Unrecognized:return "Could not verify this game file. Controls are off. Copy diagnostics and report your store.";
+                case ConnectionStep.Publisher:return "Could not confirm the reference signer using local trust data. Controls are off. Copy diagnostics.";
                 case ConnectionStep.Denied:return "Use the same Windows account and privilege level for both apps. Keep security protections on.";
                 case ConnectionStep.CodeMismatch:return "The loaded code failed validation. Controls are off. Report any mods with your diagnostics.";
                 case ConnectionStep.CodeUnreadable:return "Wait for startup to finish. If this persists, copy diagnostics.";
@@ -161,19 +190,25 @@ sealed class Diagnostics {
             }
         }
     }
-    public string State {get{return Title(Step)+(error==0?"":" (Windows error "+error+")");}}
+    public string State {get{
+        if(Step==ConnectionStep.Connected && image!=null && image.Layout)return "Connected   /   Layout verified";
+        return Title(Step)+(error==0?"":" (Windows error "+error+")");
+    }}
     public string Evidence {
         get {
-            return Detected+(image==null?"":" | bytes "+image.Size+" | SHA-256 "+(image.Digest??"skipped (size)")+
+            return Detected+(image==null?"":(image.Match && image.Steam!=null?" | "+GameImage.FileLabel:"")+
+              " | bytes "+image.Size+" | SHA-256 "+(image.Digest??"skipped (size)")+
+              " | Steam manifest 409721 "+(image.Steam==null?"unknown":image.Steam.Manifest??"unknown")+
               " | INI change "+(image.Change??"unknown")+" | SDK hints (unconfirmed) "+image.Store)+
-              " | loaded code "+(Verified?"matched":Step==ConnectionStep.CodeMismatch?"different":"unverified");
+              " | loaded code "+(Verified?"matched":Step==ConnectionStep.CodeMismatch?"different":"unverified")+
+              (image!=null && image.Layout?" | extended checks: 13 code sites, 12 stable samples required":"");
         }
     }
     public string Report(){
         var b=new StringBuilder();
         b.AppendLine("Rapture "+TrainerVersion.Label+" | BioShock 2 Legacy | Windows x64");
         b.AppendLine("Supported: "+Supported+" | "+GameImage.FileLabel);
-        b.AppendLine("Expected SHA-256: "+Game.Hash);
+        b.AppendLine("Reference EXE SHA-256: "+Game.Hash);
         b.AppendLine("Detected: "+Evidence);
         b.AppendLine("Status: "+State);
         b.AppendLine("Next: "+Advice);
@@ -194,6 +229,7 @@ sealed class Diagnostics {
     public void Inspect(GameImage found){image=found;}
     public void Passed(){Verified=true;}
     public void Failed(Exception ex){
+        Verified=false;
         var known=ex as ConnectionFailure;
         if(known!=null){Update(known.Step,known.Code);return;}
         var native=ex as Win32Exception;

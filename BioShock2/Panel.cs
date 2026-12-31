@@ -250,7 +250,7 @@ sealed class PanelApp {
         bool first;
         using(var mutex=new System.Threading.Mutex(true,Session.Instance,out first)){
             if(!first){MessageBox.Show("The BioShock 2 trainer is already running.","Rapture");return;}
-            var report=new Diagnostics();
+            var report=new Diagnostics(args.Contains("--verify-layout"));
             report.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Logs"));
             PanelApp panel;
             try{
