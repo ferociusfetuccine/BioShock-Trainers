@@ -16,7 +16,9 @@ using System.Windows.Threading;
 
 sealed class PanelApp {
     readonly Window window;
-    readonly Session session=new Session();
+    readonly Session session;
+    Action<string> copyText=Clipboard.SetText;
+    DateTime copyUntil;
     readonly string logFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Logs");
     readonly ToggleButton[] switches=new ToggleButton[5];
     readonly TextBlock[] values=new TextBlock[5], notes=new TextBlock[5], totals=new TextBlock[5];
@@ -33,11 +35,24 @@ sealed class PanelApp {
     static Brush Color(string h){var b=(Brush)new BrushConverter().ConvertFromString(h); b.Freeze();return b;}
     static readonly Brush sea=Color("#66E1CB"),gold=Color("#F3C98A"),muted=Color("#B2C3CB"),light=Color("#EFF6F8");
     T Find<T>(string n){return (T)window.FindName(n);}
-    PanelApp() {
+    PanelApp():this(new Diagnostics()){}
+    PanelApp(Diagnostics report) {
+        session=new Session(report);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("UI.xaml"))
             window=(Window)XamlReader.Load(stream);
         window.Height=Math.Min(window.Height,SystemParameters.WorkArea.Height);
-        Find<TextBlock>("Edition").Text="LEGACY EDITION    /    STEAM    •    "+Game.Build+"    /    "+TrainerVersion.Label;
+        Find<TextBlock>("Edition").Text="LEGACY EDITION    /    "+TrainerVersion.Label;
+        Find<TextBlock>("Supported").Text="Supported    "+Diagnostics.Supported;
+        Find<Button>("CopyReport").Click+=delegate{
+            var hint=Find<TextBlock>("ReportInfo");
+            try{
+                copyText(session.Report.Report());
+                hint.Text="Copied. Review before sharing.";
+            }catch(Exception){
+                hint.Text=session.Report.Saved?"Clipboard busy. See Logs\\"+Diagnostics.FileName:"Clipboard unavailable. Try again.";
+            }
+            copyUntil=DateTime.UtcNow.AddSeconds(5);
+        };
         try {
             string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
                 @"Steam\appcache\librarycache\409720");
@@ -207,11 +222,15 @@ sealed class PanelApp {
         var status=Find<TextBlock>("Status");status.Text="●  "+session.Status;
         status.Foreground=session.Connected?sea:gold;
         Find<TextBlock>("Detail").Text=session.Detail;
+        Find<TextBlock>("Detected").Text="Detected      "+session.Report.Detected;
+        if(DateTime.UtcNow>=copyUntil)Find<TextBlock>("ReportInfo").Text=session.Report.Saved?
+            "Local report in Logs\\"+Diagnostics.FileName:"Report in memory only. Copy before closing.";
         RefreshLog();
     }
     void Run(string[] args) {
         if(args.Contains("--trace"))session.StartLog(logFolder);
-        session.Tick();Refresh();
+        session.Report.Update(ConnectionStep.Searching);
+        Refresh();
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(25)};
         int ticks=0;
         timer.Tick+=delegate{
@@ -231,8 +250,18 @@ sealed class PanelApp {
         bool first;
         using(var mutex=new System.Threading.Mutex(true,Session.Instance,out first)){
             if(!first){MessageBox.Show("The BioShock 2 trainer is already running.","Rapture");return;}
-            new Application();
-            new PanelApp().Run(args);
+            var report=new Diagnostics();
+            report.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Logs"));
+            PanelApp panel;
+            try{
+                new Application();
+                panel=new PanelApp(report);
+            }catch(Exception){
+                report.Update(ConnectionStep.StartupFailed);
+                MessageBox.Show(report.Advice+(report.Saved?" See Logs\\"+Diagnostics.FileName:""),report.State);
+                return;
+            }
+            panel.Run(args);
         }
     }
 }

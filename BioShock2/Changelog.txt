@@ -1,6 +1,20 @@
 RAPTURE  |  BioShock 2 Legacy Trainer
 =====================================
 
+v1.0.3  -  Connection diagnostics and build identification
+----------------------------------------------------------
+- Supported and Detected now show separately. The trainer explains
+  missing, duplicate or wrong games, access problems, different files,
+  loaded code mismatches and campaign readiness.
+- Copy Diagnostics works before a connection. Startup writes a local
+  report to Logs\Startup-diagnostics.txt, with an in-memory fallback.
+  The report excludes personal paths, account IDs and gameplay.
+- Optional gameplay logs now include connection checks. SDK hints and
+  Version.ini metadata are informational. The tested game executable
+  and its loaded code must still match, regardless of storefront.
+- The seven campaign controls are unchanged. See README.txt for tests
+  and limitations. This update does not certify additional game builds.
+
 v1.0.2  -  Continuous EVE use and gameplay logging
 --------------------------------------------------
 - Unlimited EVE rechecks a falling value before writing. It can retry

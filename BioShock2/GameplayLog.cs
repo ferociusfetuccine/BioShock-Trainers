@@ -67,7 +67,7 @@ sealed class GameplayLog : IDisposable {
             output=new StreamWriter(new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read),new UTF8Encoding(false));
             FileName=path;
         } catch(Exception e){Fail(e);return;}
-        Write("START","Rapture "+TrainerVersion.Label+" | BioShock 2 Legacy | build "+Game.Build+" | local "+Time("yyyy-MM-dd HH:mm:ss zzz"));
+        Write("START","Rapture "+TrainerVersion.Label+" | BioShock 2 Legacy | reference build "+Game.Build+" | local "+Time("yyyy-MM-dd HH:mm:ss zzz"));
         Write("GUIDE","MAGAZINE = loaded and reserve. NO RELOAD = verified magazine transfer with unchanged total.");
         Write("GUIDE","BASELINE = already visible. NEW = first seen during continuous observation. A gain can have several causes.");
         Write("GUIDE","Ammo numbers are slots within each weapon. TRACK = target set. REFILL = verified by reading the value back.");

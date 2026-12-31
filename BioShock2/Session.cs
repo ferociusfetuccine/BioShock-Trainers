@@ -11,12 +11,16 @@ sealed class Session : IDisposable {
     internal const int ResumeSamples=12;
     public readonly int[] Refills=new int[5];
     public Snapshot Current {get;private set;}
-    public string Status="Waiting for BioShock 2";
-    public string Detail="Start Legacy Edition in Steam and load a campaign.";
+    public string Status="Looking for BioShock 2";
+    public string Detail="Start Legacy Edition and load the main campaign.";
+    public readonly Diagnostics Report;
     public readonly GameplayLog Journal=new GameplayLog();
     public readonly ResearchControl Research;
     public readonly ReloadControl Reload;
-    public Session(){Research=new ResearchControl(Journal);Reload=new ReloadControl(Journal);}
+    public Session(Diagnostics report=null){
+        Report=report??new Diagnostics();
+        Research=new ResearchControl(Journal);Reload=new ReloadControl(Journal);
+    }
     public bool Connected { get {return Current!=null;} }
     public const string Instance=@"Local\Rapture.BioShock2HD.27329463";
     sealed class Hold {
@@ -46,6 +50,7 @@ sealed class Session : IDisposable {
     public void StartLog(string folder){
         if(Journal.Recording)return;
         Journal.Start(folder,Active,Current,Status);
+        LogConnection();
         Research.LogCurrent();
         Reload.LogCurrent();
         Journal.Write("RESUME AFTER LOADS",ResumeAfterLoads?"on":"off");
@@ -122,25 +127,37 @@ sealed class Session : IDisposable {
         Disconnect("Trainer closed");
         Journal.Dispose();
     }
+    void LogConnection(){
+        Journal.Write("CONNECTION",Report.State+" | "+Report.Evidence);
+    }
+    void ShowProblem(){
+        Status=Diagnostics.Title(Report.Step);
+        Detail=Report.Advice;
+    }
     public void Tick() {
         if(DateTime.UtcNow<nextAttempt)return;
+        int prior=Report.Revision;
         try {
-            if(game!=null && game.Process.HasExited)Disconnect("Game exited");
-            if(game==null)game=Game.Attach(true);
+            if(game!=null && game.Process.HasExited){
+                Disconnect("Game exited");
+                Report.BeginProbe();Report.Update(ConnectionStep.Exited);
+            }
+            if(game==null)game=Game.Attach(true,Report);
             if(game==null) {
-                Status="Waiting for BioShock 2";
-                Detail="Start Legacy Edition in Steam and load a campaign.";
+                ShowProblem();
                 nextAttempt=DateTime.UtcNow.AddSeconds(1);
                 return;
             }
             Poll(game);
         } catch(Exception e) {
             Disconnect("Connection lost");
-            Status="Connection blocked"; Detail=e.Message;
-            nextAttempt=DateTime.UtcNow.AddSeconds(2);
+            Report.Failed(e);
+            ShowProblem();
+            nextAttempt=DateTime.UtcNow.AddSeconds(Report.Step==ConnectionStep.Unrecognized?10:2);
         } finally {
             if(Journal.Recording){
-                Journal.State(Status=="Connection blocked"?Status+" | "+Detail:Status);
+                if(prior!=Report.Revision)LogConnection();
+                Journal.State(Status);
                 Journal.Flush();
             }
         }
@@ -148,8 +165,11 @@ sealed class Session : IDisposable {
     void OnHold(string reason,bool loading){
         Journal.Boundary(reason);
         Reset(loading);
-        Status=Waiting?"Waiting to resume":"Build matched   /   On hold";
-        Detail=Waiting?"Refills paused until a stable campaign is available.":reason;
+        Report.Update(!loading?ConnectionStep.Stopped:Waiting?ConnectionStep.Resuming:
+            reason=="Game data unavailable."?ConnectionStep.DataUnavailable:
+            reason=="Waiting for a living player with valid capacities."?ConnectionStep.Player:ConnectionStep.Loading);
+        Status=Report.State;
+        Detail=loading?Report.Advice:reason;
         nextAttempt=DateTime.UtcNow.AddMilliseconds(500);
     }
     static bool SamePlayerFields(Snapshot prior,Snapshot now){
@@ -209,14 +229,16 @@ sealed class Session : IDisposable {
                 if(Waiting && checking!=null && !SamePlayerFields(checking,s))stable=0;
                 checking=s;
                 if(++stable<(Waiting?ResumeSamples:3)){
-                    Status=Waiting?"Waiting to resume":"Checking campaign";
+                    Report.Update(Waiting?ConnectionStep.Resuming:ConnectionStep.Checking);
+                    Status=Report.State;
                     Detail=Waiting?"Refills paused while the new player is checked.":"Waiting for a stable player and inventory.";
                     return;
                 }
                 checking=null;
             }
             Current=s;
-            Status="Connected   /   Build matched";
+            Report.Update(ConnectionStep.Connected);
+            Status=Report.State;
             Journal.State(Status);
             Journal.Observe(s);
             Research.Poll(link as IResearchSource,s);
