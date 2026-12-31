@@ -1,4 +1,4 @@
-LEGACY TRAINER  /  BioShock: Legacy Edition  /  v1.0.0
+LEGACY TRAINER  /  BioShock: Legacy Edition  /  v1.0.1
 Steam single-player campaign  |  Windows x64
 
 BEFORE YOU PLAY
@@ -24,6 +24,10 @@ The trainer checks the game executable's size and SHA-256 when connecting.
 An unknown or modified executable may be refused, including after an
 update. Other storefronts, the original 2007 game, BioShock 2 and
 BioShock Infinite are outside the supported configuration.
+
+This release is unsigned. It reads and changes memory in the running
+game. If a security tool warns you, stop and check the source and
+published SHA-256 hashes. Keep security protections enabled.
 
 INSTALL AND CONNECT
 
@@ -129,6 +133,17 @@ Inventory or a switch unavailable
   Pause, run Find Inventory again and expand the row. If the required
   item is missing, acquire it first. Keep the trainer off if values look
   wrong. Avoid running other trainers that change the same values.
+
+Built-in log viewer
+  Click Logs at the bottom, then View logs. Choose Inventory, Discovery,
+  Hacking, Security or Performance. Open Discovery Log in the expanded
+  Discovery row goes straight to that log. A connection is optional.
+  Opening the viewer leaves monitoring and recording settings unchanged.
+
+  Press F5 for the latest entries. Older and Newer move through the
+  current snapshot. Ctrl+F searches this page, F3 selects the next match,
+  Ctrl+C copies selected text, and Esc closes the viewer. A log can be
+  empty until you use its feature. If a log is busy, try F5 again later.
 
 Diagnostics and optional recording
   Diagnostic text files can appear beside the trainer. If that directory

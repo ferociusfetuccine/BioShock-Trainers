@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 namespace LegacyTrainer {
     internal static class Program {
-        internal const string Release="1.0.0";
+        internal const string Release="1.0.1";
         internal const string VersionLabel="v"+Release;
         [STAThread] static void Main() { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.Run(new TrainerForm()); }
     }

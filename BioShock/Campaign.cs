@@ -516,7 +516,11 @@ namespace LegacyTrainer {
             Detail(security,"A short alarm sound may still play. Scripted events may behave differently. Turn off before changing saves.");
         }
         void BuildTools() {
-            Nav("Logs",Group("Session & diagnostics"));
+            var diagnostics=Group("Session & diagnostics");
+            Nav("Logs",diagnostics);
+            viewLogs=Action(diagnostics,"View logs",116,delegate {ShowLog(LogKind.Inventory);});
+            viewLogs.AccessibleDescription="Read the trainer's local diagnostic logs. No game connection required.";
+            diagnostics.Resize+=delegate {viewLogs.Location=new Point(Math.Max(0,diagnostics.Width-viewLogs.Width),7);};
             var recorder=AddRow("record","Session Recorder");
             Detail(recorder,"BioShock window while focused, Xbox buttons and Slow Flow events. No audio. Local ZIP.");
             var line=LinePanel(recorder);
@@ -545,10 +549,7 @@ namespace LegacyTrainer {
             var discovery=AddRow("discovery","Discovery");
             discoveryToggle=Power(discovery,delegate {LogUserToggle("Discovery",delegate{return discoveryOn;},ToggleDiscovery);},true);
             discoveryStatus=Detail(discovery,"Read-only inventory monitoring. Use Find Inventory to record new items.");
-            Action(discovery.Body,"Open Discovery Log",174,delegate {
-                try {if(File.Exists(discoveryPath)) Process.Start("notepad.exe","\""+discoveryPath+"\"");else note.Text="No discovery log yet. Start monitoring first.";}
-                catch(Exception ex) {note.Text=ex.Message;}
-            });
+            viewDiscovery=Action(discovery.Body,"Open Discovery Log",174,delegate {ShowLog(LogKind.Discovery);});
             Detail(discovery,"Log note");
             discoveryNote=new TextBox {AccessibleName="Log note",MaxLength=180,BackColor=Bg,ForeColor=White,BorderStyle=BorderStyle.FixedSingle};
             discovery.Body.Controls.Add(discoveryNote);
