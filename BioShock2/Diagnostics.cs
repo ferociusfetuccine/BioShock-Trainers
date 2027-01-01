@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 // Only these states, fixed labels, numbers and binary fingerprints enter the
-// support report. Never include exception messages, paths or gameplay data.
+// support report. Never include arbitrary exception messages or paths.
 enum ConnectionStep {
     Starting, StartupFailed, Searching, Missing, Original, Multiple, Inspecting,
     FileUnreadable, Unrecognized, Denied, Unavailable, CodeMismatch, CodeUnreadable,
@@ -114,6 +114,30 @@ sealed class Diagnostics {
     readonly Queue<string> recent=new Queue<string>();
     readonly Stopwatch elapsed=Stopwatch.StartNew();
     string destination,last;
+    string resources,playerFailure;
+    bool resourceChange;
+    public string Resources {get{return resources;}}
+    static string Reading(float value){
+        return value.ToString("R",CultureInfo.InvariantCulture);
+    }
+    public void RecordPlayer(Snapshot sample,PlayerCheckFailure failure=null){
+        var p=failure!=null?failure.Readings:sample==null?null:sample.PlayerData;
+        string next=null;
+        if(p!=null){
+            next="Max health "+Reading(p.MaxHealth)+" | Max EVE "+Reading(p.MaxEve)+" | Wallet capacity "+p.Wallet;
+            if(failure!=null)next+=" | Health "+Reading(p.Health)+" | EVE "+Reading(p.Eve)+
+                " | Balance "+p.Cash+" | ADAM "+p.Adam+" | "+failure.Message;
+            if(p.MoneyIssue!=null)next+=" | Money off: "+p.MoneyIssue+(failure==null?" Balance "+p.Cash:"");
+            else if(p.Extended)next+=" | Money target capped at "+Field.MoneyLimit;
+        }
+        if(sample!=null){
+            if(sample.InvalidAmmoCount!=0)next+=" | Invalid ammo quantity "+sample.InvalidAmmoCount;
+            else if(sample.AmmoUnavailable)next=(next==null?"":next+" | ")+"Ammo inventory unavailable";
+            else if(sample.HighAmmo)next=(next==null?"":next+" | ")+"Large ammo stacks | refill limit "+Field.AmmoLimit;
+        }
+        playerFailure=failure==null?null:failure.Message;
+        if(next!=resources){resources=next;resourceChange=true;}
+    }
     GameImage image;
     int error;
     public ConnectionStep Step {get;private set;}
@@ -169,7 +193,11 @@ sealed class Diagnostics {
                 case ConnectionStep.CodeMismatch:return "The loaded code failed validation. Controls are off. Report any mods with your diagnostics.";
                 case ConnectionStep.CodeUnreadable:return "Wait for startup to finish. If this persists, copy diagnostics.";
                 case ConnectionStep.DataUnavailable:return "Wait for the campaign to load. If you can move and this persists, copy diagnostics.";
-                case ConnectionStep.Loading:case ConnectionStep.Player:return "Load a main campaign save and wait until you can control a living player.";
+                case ConnectionStep.Player:
+                    if(playerFailure!=null && playerFailure!="Waiting for a living player")
+                        return "Controls paused. Check resource mods and copy diagnostics.";
+                    return "Wait until you can control a living player.";
+                case ConnectionStep.Loading:return "Load a main campaign save and wait until you can control a living player.";
                 case ConnectionStep.Resuming:case ConnectionStep.Checking:return "Waiting for a stable campaign player and inventory.";
                 case ConnectionStep.Stopped:return "Check the campaign values before enabling controls again.";
                 case ConnectionStep.Connected:return "Campaign player verified. Check the panel for individual control availability.";
@@ -191,6 +219,8 @@ sealed class Diagnostics {
         }
     }
     public string State {get{
+        if(playerFailure!=null && (Step==ConnectionStep.Player || Step==ConnectionStep.Resuming))
+            return playerFailure+(Step==ConnectionStep.Resuming?" / waiting to resume":"");
         if(Step==ConnectionStep.Connected && image!=null && image.Layout)return "Connected   /   Layout verified";
         return Title(Step)+(error==0?"":" (Windows error "+error+")");
     }}
@@ -210,6 +240,7 @@ sealed class Diagnostics {
         b.AppendLine("Supported: "+Supported+" | "+GameImage.FileLabel);
         b.AppendLine("Reference EXE SHA-256: "+Game.Hash);
         b.AppendLine("Detected: "+Evidence);
+        if(resources!=null)b.AppendLine("Resource checks: "+resources);
         b.AppendLine("Status: "+State);
         b.AppendLine("Next: "+Advice);
         b.AppendLine("Recent changes (seconds from startup):");
@@ -224,11 +255,13 @@ sealed class Diagnostics {
         }catch(Exception){Saved=false;}
     }
     public void BeginProbe(){
+        RecordPlayer(null);
         image=null;Verified=false;
     }
     public void Inspect(GameImage found){image=found;}
     public void Passed(){Verified=true;}
     public void Failed(Exception ex){
+        RecordPlayer(null);
         Verified=false;
         var known=ex as ConnectionFailure;
         if(known!=null){Update(known.Step,known.Code);return;}
@@ -238,10 +271,11 @@ sealed class Diagnostics {
             ex is IOException?ConnectionStep.FileUnreadable:ConnectionStep.Unavailable,code);
     }
     public bool Update(ConnectionStep step,int code=0){
-        if(last!=null && step==Step && code==error && Verified &&
+        if(!resourceChange && last!=null && step==Step && code==error && Verified &&
             (step==ConnectionStep.Connected || step==ConnectionStep.Checking || step==ConnectionStep.Resuming))return false;
         Step=step;error=code;
-        string key=State+" | "+Evidence;
+        resourceChange=false;
+        string key=State+" | "+Evidence+" | "+resources;
         if(key==last)return false;
         last=key;
         Revision++;

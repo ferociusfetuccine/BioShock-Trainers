@@ -1,6 +1,19 @@
 RAPTURE  |  BioShock 2 Legacy Trainer
 =====================================
 
+v1.0.6  -  Larger wallets, ammo stacks and clearer diagnostics
+------------------------------------------------------------
+- A large wallet no longer produces a misleading living-player warning.
+  Money is checked separately. If unavailable, its row explains why.
+- Money refills up to $9,999 or the wallet limit, whichever is lower.
+  Ammo and fuel track each collected stack up to 10,000. Larger counts
+  are displayed exactly and left untouched above these refill limits.
+- Copy Diagnostics and the startup report include resource limits and
+  specific reasons for failed checks. Review the numbers before sharing.
+  Optional gameplay logs record wallet changes and large stacks.
+- Tested with simulated inventory changes and player data. No live
+  Deep Pockets installation or second PC was used. See README.txt.
+
 v1.0.5  -  Broader detection for signed Legacy Edition files
 -----------------------------------------------------------
 - A different game EXE hash can now qualify when packaging or resources

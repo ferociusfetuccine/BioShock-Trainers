@@ -90,12 +90,12 @@ sealed class GameplayLog : IDisposable {
     public void Mark(){
         if(!Recording)return;
         string info=previous==null?"No stable campaign":previous.AmmoUnavailable?(previous.AmmoMessage??"Inventory unavailable"):
-            Equipped(previous)+(previous.Equipped==null?"":" x "+Number(previous.Equipped.Value));
+            Equipped(previous)+(previous.Equipped==null?"":" x "+previous.Equipped.Amount);
         Write("MARK","#"+(++marks)+" | "+info);
         if(previous!=null && !previous.AmmoUnavailable) {
             Write("AT MARK","Weapons | "+String.Join(", ",previous.OwnedWeapons));
             Write("AT MARK","Ammo | "+String.Join(", ",previous.Fields.Where(f=>f.Kind==Feature.Ammo)
-                .Select(f=>f.Label+" x "+Number(f.Value))));
+                .Select(f=>f.Label+" x "+f.Amount)));
         }
         Flush(true);
     }
@@ -107,7 +107,7 @@ sealed class GameplayLog : IDisposable {
     public void Track(Field f,float floor) {
         if(!Recording)return;
         if(f.Kind==Feature.Ammo)GetSupply(f.Label).Tracked=true;
-        Write("TRACK",f.Label+" | current "+Number(f.Value)+" | target "+Number(floor));
+        Write("TRACK",f.Label+" | current "+f.Amount+" | target "+Number(floor));
     }
     static string Evidence(Field source,float target,ChangeResult result){
         return result.Stage+" | sampled "+Number(source.Value)+" | target "+Number(target)+
@@ -135,21 +135,21 @@ sealed class GameplayLog : IDisposable {
         if(!Recording)return;
         verified++;
         if(f.Kind==Feature.Ammo)GetSupply(f.Label).Refills++;
-        Write("REFILL",f.Label+" | "+Number(f.Value)+" -> "+Number(target)+" verified");
+        Write("REFILL",f.Label+" | "+f.Amount+" -> "+Number(target)+" verified");
         if(f.Kind==Feature.Eve){eveVerified++;EndEveRetry("refill verified");}
     }
     public void MagazineState(Snapshot s,int capacity){
         if(!Recording || s.Equipped==null)return;
         var f=s.Equipped;
         GetSupply(f.Label).MagazineSeen=true;
-        Write("MAGAZINE",f.Label+" | loaded "+s.Magazine+" / "+capacity+" | reserve "+((int)f.Value-s.Magazine)+" | total "+Number(f.Value));
+        Write("MAGAZINE",f.Label+" | loaded "+s.Magazine+" / "+capacity+" | reserve "+(f.Count-s.Magazine)+" | total "+f.Amount);
     }
     public void MagazineRefill(Snapshot s,int target){
         if(!Recording)return;
         var f=s.Equipped;
         var entry=GetSupply(f.Label);entry.MagazineSeen=true;entry.Transfers++;
         Write("NO RELOAD",f.Label+" | loaded "+s.Magazine+" -> "+target+" | reserve "+
-            ((int)f.Value-s.Magazine)+" -> "+((int)f.Value-target)+" | total "+Number(f.Value)+" unchanged | verified");
+            (f.Count-s.Magazine)+" -> "+(f.Count-target)+" | total "+f.Amount+" unchanged | verified");
     }
     static string First(bool baseline,bool afterGap,bool seen) {
         if(baseline)return "BASELINE";
@@ -159,11 +159,17 @@ sealed class GameplayLog : IDisposable {
     public void Observe(Snapshot s) {
         if(!Recording)return;
         if(previous==null)Write("SEGMENT","#"+(++segments)+" | stable player");
+        if(s.PlayerData!=null && (previous==null || previous.PlayerData==null ||
+            previous.PlayerData.Wallet!=s.PlayerData.Wallet || previous.PlayerData.MoneyIssue!=s.PlayerData.MoneyIssue))
+            Write("WALLET","Capacity "+s.PlayerData.Wallet+" | "+
+                (s.MoneyUnavailable?"Money off. "+s.PlayerData.MoneyIssue:"Refill limit "+s.Get(Feature.Money).Minimum));
+        if(s.HighAmmo && (previous==null || !previous.HighAmmo))
+            Write("LARGE STACK","Above "+Field.AmmoLimit+" units. Higher supplies are left untouched.");
         foreach(var f in s.Fields){
             if(f.Kind==Feature.Ammo)continue;
             var before=previous==null?null:previous.Find(f.Address);
             bool capacity=f.Kind==Feature.Health || f.Kind==Feature.Eve;
-            if(before==null)Write("BASELINE",f.Name+" | "+Number(f.Value)+(capacity?" / "+Number(f.Minimum):""));
+            if(before==null)Write("BASELINE",f.Name+" | "+f.Amount+(capacity?" / "+Number(f.Minimum):""));
             else {
                 if(capacity && before.Minimum!=f.Minimum)
                     Write("CAPACITY",f.Name+" | "+Number(before.Minimum)+" -> "+Number(f.Minimum));
@@ -199,7 +205,7 @@ sealed class GameplayLog : IDisposable {
                 if(old.Kind!=Feature.Ammo)continue;
                 var now=s.Find(old.Address);
                 if(!old.Same(now) || old.AmmoSlot!=now.AmmoSlot)
-                    Write("STACK ENDED",old.Label+" | last "+Number(old.Value));
+                    Write("STACK ENDED",old.Label+" | last "+old.Amount);
             }
         }
         foreach(var f in s.Fields){
@@ -208,7 +214,7 @@ sealed class GameplayLog : IDisposable {
             if(!f.Same(old) || old.AmmoSlot!=f.AmmoSlot) {
                 string tag=First(baseline,gap,supplies.ContainsKey(f.Label));
                 GetSupply(f.Label);
-                Write(tag+" AMMO",f.Label+" | "+Number(f.Value)+(f.Value==0?" | empty":""));
+                Write(tag+" AMMO",f.Label+" | "+f.Amount+(f.Value==0?" | empty":""));
             }else Delta(old,f);
         }
         if(baseline || gap || Equipped(inventory)!=Equipped(s))
@@ -216,10 +222,10 @@ sealed class GameplayLog : IDisposable {
         inventory=s;gap=false;
     }
     void Delta(Field old,Field f) {
-        if(old.Value==f.Value)return;
-        string tag=f.Value>old.Value?"GAIN":"DROP";
+        if(old.Value==f.Value && old.ExcessCount==f.ExcessCount)return;
+        string tag=(f.ExcessCount>old.ExcessCount || f.Value>old.Value)?"GAIN":"DROP";
         if(gap && f.Kind==Feature.Ammo)tag="GAP "+tag;
-        Write(tag,f.Label+" | "+Number(old.Value)+" -> "+Number(f.Value));
+        Write(tag,f.Label+" | "+old.Amount+" -> "+f.Amount);
     }
     public void Dispose() {
         if(!Recording)return;

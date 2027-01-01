@@ -43,7 +43,7 @@ sealed class ReloadControl {
         if(s.SelectedWeapon==null)return "Equip a firearm with a magazine.";
         if(s.Equipped==null || s.SelectionPending)return "Waiting for loaded ammunition.";
         if(limit==0)return "Waiting for a supported magazine.";
-        if(s.Magazine<0 || s.Magazine>limit || s.Magazine>s.Equipped.Value)
+        if(s.Magazine<0 || s.Magazine>limit || s.Magazine>s.Equipped.Count)
             return "Unusual loaded count. Reload or switch ammo.";
         if(s.Magazine==0)return "Magazine empty. Reload once.";
         return null;
@@ -59,16 +59,16 @@ sealed class ReloadControl {
         if(!same)Capacity=s.ClipSize;
         // A capacity upgrade may be applied by the game at reload time.
         // Only follow an increased size actually seen for this selection.
-        if(limit>0 && s.Magazine<=limit && s.Magazine<=s.Equipped.Value)
+        if(limit>0 && s.Magazine<=limit && s.Magazine<=s.Equipped.Count)
             Capacity=Math.Max(Capacity,s.Magazine);
         if(why!=null){
             if(reason!=why && why!="Checking equipped ammunition.")log.Write("MAGAZINE WAIT",why);
             reason=why;Note=error??why;Amount="—";prior=s;return;
         }
         if(log.Recording && (reason!=null || prior.Magazine!=s.Magazine ||
-            prior.Equipped.Value!=s.Equipped.Value))log.MagazineState(s,Capacity);
+            prior.Equipped.Count!=s.Equipped.Count))log.MagazineState(s,Capacity);
         reason=null;prior=s;
-        int target=Math.Min(Capacity,(int)s.Equipped.Value);
+        int target=Math.Min(Capacity,(int)s.Equipped.Count);
         if(Enabled && Magazine.Eligible(s,target)){
             try{
                 if(source==null)throw new InvalidOperationException("Magazine access unavailable.");
@@ -86,6 +86,6 @@ sealed class ReloadControl {
             }
         }
         Amount=s.Magazine+" / "+Capacity;
-        Note=error??reason??(s.Equipped.Label+" · "+((int)s.Equipped.Value-s.Magazine)+" in reserve");
+        Note=error??reason??(s.Equipped.Label+" · "+(s.Equipped.Count-s.Magazine).ToString("N0")+" in reserve");
     }
 }

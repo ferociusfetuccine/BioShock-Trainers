@@ -79,7 +79,8 @@ sealed class Session : IDisposable {
                 if(targets[a].Source.Kind==kind)targets.Remove(a);
             return;
         }
-        if(!Connected || Active[k] || (kind==Feature.Ammo && !Current.AmmoReady))return;
+        if(!Connected || Active[k] || (kind==Feature.Ammo && !Current.AmmoReady) ||
+           (kind==Feature.Money && Current.MoneyUnavailable))return;
         foreach(var f in Current.Fields)
             if(f.Kind==kind && (kind!=Feature.Ammo || f.Value>0)) {
                 targets[f.Address]=NewHold(f);
@@ -130,7 +131,8 @@ sealed class Session : IDisposable {
         Journal.Dispose();
     }
     void LogConnection(){
-        Journal.Write("CONNECTION",Report.State+" | "+Report.Evidence);
+        Journal.Write("CONNECTION",Report.State+" | "+Report.Evidence+
+            (Report.Resources==null?"":" | "+Report.Resources));
     }
     void ShowProblem(){
         Status=Diagnostics.Title(Report.Step);
@@ -165,18 +167,22 @@ sealed class Session : IDisposable {
             }
         }
     }
-    void OnHold(string reason,bool loading){
+    void OnHold(string reason,bool loading,PlayerCheckFailure failure=null,Snapshot rejected=null){
         Journal.Boundary(reason);
         Reset(loading);
+        Report.RecordPlayer(rejected,failure);
         Report.Update(!loading?ConnectionStep.Stopped:Waiting?ConnectionStep.Resuming:
             reason=="Game data unavailable."?ConnectionStep.DataUnavailable:
-            reason=="Waiting for a living player with valid capacities."?ConnectionStep.Player:ConnectionStep.Loading);
+            failure!=null?ConnectionStep.Player:ConnectionStep.Loading);
         Status=Report.State;
         Detail=loading?Report.Advice:reason;
+        if(rejected!=null && rejected.InvalidAmmoCount!=0)Detail="Unsupported ammo quantity. Copy diagnostics.";
         nextAttempt=DateTime.UtcNow.AddMilliseconds(500);
     }
     static bool SamePlayerFields(Snapshot prior,Snapshot now){
-        for(int i=0;i<4;i++)if(!prior.Fields[i].Same(now.Fields[i]))return false;
+        if(prior.MoneyUnavailable!=now.MoneyUnavailable ||
+           (prior.PlayerData!=null && (now.PlayerData==null || prior.PlayerData.Wallet!=now.PlayerData.Wallet)))return false;
+        for(int i=0;i<(now.MoneyUnavailable?3:4);i++)if(!prior.Fields[i].Same(now.Fields[i]))return false;
         return true;
     }
     void Refill(ICampaign link,Snapshot s,Field f,Hold h){
@@ -188,7 +194,7 @@ sealed class Session : IDisposable {
             Journal.EveRetry(source,h.Floor,result,"resample now");
             Snapshot fresh;
             try{fresh=link.Sample();}
-            catch(InvalidOperationException ex){throw new CampaignChangingException(ex.Message);}
+            catch(InvalidOperationException ex){throw new CampaignChangingException(ex.Message,ex as PlayerCheckFailure);}
             if(!fresh.Owner.Equals(s.Owner))throw new CampaignChangingException("Resource owner changed during EVE retry.");
             source=fresh.Find(f.Address);
             if(f.UpgradedTo(source)){
@@ -221,7 +227,8 @@ sealed class Session : IDisposable {
         try {
             Snapshot s;
             try {s=link.Sample();}
-            catch(InvalidOperationException e){OnHold(e.Message,true);return;}
+            catch(InvalidOperationException e){OnHold(e.Message,true,e as PlayerCheckFailure);return;}
+            Report.RecordPlayer(s);
             if(!candidate.Equals(s.Owner)) {
                 Journal.Boundary("Level, player or inventory owner changed");
                 Reset(true); candidate=s.Owner;
@@ -230,13 +237,13 @@ sealed class Session : IDisposable {
                 var guard=link as ILayoutGuard;
                 bool extended=guard!=null && guard.Extended;
                 if(extended && s.AmmoUnavailable){
-                    OnHold("Game data unavailable.",true);
+                    OnHold("Game data unavailable.",true,null,s);
                     return;
                 }
                 // A loading player can have provisional capacities. Require
                 // consecutive matches before constructing any new refill targets.
                 bool strict=Waiting || extended;
-                if(strict && checking!=null && !SamePlayerFields(checking,s))stable=0;
+                if(checking!=null && !SamePlayerFields(checking,s))stable=0;
                 checking=s;
                 if(++stable<(strict?ResumeSamples:3)){
                     Report.Update(Waiting?ConnectionStep.Resuming:ConnectionStep.Checking);
@@ -254,11 +261,12 @@ sealed class Session : IDisposable {
                     // File verification may take time. Discard a stale sample
                     // before any resume or control can use it.
                     try{s=link.Sample();}
-                    catch(InvalidOperationException e){OnHold(e.Message,true);return;}
+                    catch(InvalidOperationException e){OnHold(e.Message,true,e as PlayerCheckFailure);return;}
                     if(!s.Owner.Equals(candidate) || s.AmmoUnavailable || !SamePlayerFields(checking,s)){
-                        OnHold("Game data unavailable.",true);
+                        OnHold("Game data unavailable.",true,null,s);
                         return;
                     }
+                    Report.RecordPlayer(s);
                 }
                 checking=null;
             }
@@ -268,6 +276,10 @@ sealed class Session : IDisposable {
             Journal.State(Status);
             Journal.Observe(s);
             Research.Poll(link as IResearchSource,s);
+            if(s.MoneyUnavailable && (Active[3] || Pending[3])){
+                Journal.Write("MONEY OFF",s.PlayerData.MoneyIssue);
+                Toggle(Feature.Money,false);
+            }
             // Use normal enabling rules on the new snapshot. A missing supply
             // stays pending until a validated positive stack is available.
             for(int k=0;k<Pending.Length;k++)if(Pending[k])Toggle((Feature)k,true);
@@ -287,6 +299,7 @@ sealed class Session : IDisposable {
             if(Active[4] && s.DeferredAmmo!=null)Detail=s.DeferredAmmo+" Waiting for that weapon.";
             else if(Active[4] && !s.AmmoUnavailable && s.Get(Feature.Ammo)==null)
                 Detail="Ammo on. Waiting for a supported pickup.";
+            if(s.MoneyUnavailable)Detail="Money off. "+s.PlayerData.MoneyIssue+" Other controls checked separately.";
             // Never carry a refill target to a new stack, even at a reused address.
             foreach(var pair in new List<KeyValuePair<long,Hold>>(targets)) {
                 var f=s.Find(pair.Key);
@@ -315,7 +328,7 @@ sealed class Session : IDisposable {
                 }
                 if(f.Value>h.Floor)Journal.Track(f,f.Value);
                 h.Floor=Math.Max(h.Floor,f.Value);
-                if(f.Value>=h.Floor) {
+                if(f.ExcessCount!=0 || f.Value>=h.Floor) {
                     if(f.Kind==Feature.Eve)Journal.EndEveRetry("target already reached");
                     h.Misses=0;
                     continue;
@@ -325,7 +338,7 @@ sealed class Session : IDisposable {
             // Inventory refills run first. Only their verified totals may be used.
             Reload.Poll(link as IMagazineSource,s);
         } catch(ConnectionFailure) {throw;}
-        catch(CampaignChangingException ex) {OnHold(ex.Message,true);}
+        catch(CampaignChangingException ex) {OnHold(ex.Message,true,ex.Failure);}
         catch(Exception ex) {OnHold(ex.Message,false);}
     }
 }

@@ -1,4 +1,4 @@
-RAPTURE  |  BioShock 2 Legacy Trainer  |  v1.0.5
+RAPTURE  |  BioShock 2 Legacy Trainer  |  v1.0.6
 ================================================
 
 Single-player main campaign  |  Windows x64  |  .NET Framework 4.8 with WPF
@@ -25,7 +25,7 @@ Getting started
    changes already made. To uninstall, close the trainer and remove its
    extracted files. Keep any gameplay logs you want.
 
-Upgrading? Close the old trainer, run v1.0.5 and select your
+Upgrading? Close the old trainer, run v1.0.6 and select your
 controls again. Turn on Accelerated Research while the camera is idle.
 
 Automatic game detection
@@ -95,11 +95,45 @@ no new file. Report the exact message, Windows version and ZIP filename.
 
 The startup report contains the trainer version, game file size and
 SHA-256 when available, Steam build and depot manifest IDs when available,
-the numeric Version.ini change number, nearby SDK
-hints, error codes and the last 12 connection changes with elapsed time.
-It omits user names, install paths, account IDs, saves and gameplay.
+the numeric Version.ini change number, SDK hints, error codes and up
+to 12 recent status changes. Resource checks include health, EVE and
+wallet limits when available. A rejected player check can also include
+current health, EVE, balance and ADAM. A wallet problem can include the
+balance. Review these numbers before sharing. The report omits user
+names, install paths, account IDs and saves.
 Nothing is uploaded. If writing fails, Copy Diagnostics still works in
 memory when the clipboard is available. Start log is separate and optional.
+
+Playing with inventory mods
+---------------------------
+A wallet limit above $9,999 used to trigger "Waiting for a living player".
+Once the game and player pass validation, v1.0.6 checks Money separately.
+The trainer reads the game's values without identifying or changing
+installed mods. It does not change any capacity.
+
+* Unlimited Money refills to the lower of the wallet limit and $9,999.
+  For example, a $65,535 wallet with $15 refills to $9,999. A balance
+  of $20,000 is left alone until it falls below $9,999.
+* Wallet limits must be positive signed 32-bit integers. A zero limit,
+  an out-of-range limit or a balance above the limit disables Money.
+  Its row explains why. Other validated controls can still be used.
+  If the wallet changes mid-session, check the row and re-enable Money
+  once valid. A pending Money switch is cleared on an invalid wallet.
+* Ammo and fuel counts through 2,147,483,647 are read exactly. Each
+  recognized positive stack tracks its own highest observed total up
+  to 10,000. Usual minimums still apply. A stack of 65,535 can decrease
+  normally until it drops below 10,000. No upper limit is written to
+  the game. No Reload still requires a supported magazine and reserve.
+* Invalid ammo quantities or damaged inventory data suspend inventory
+  actions. Signed layout verification still requires a valid inventory.
+  Death, an invalid health or EVE reading or limit, and invalid ADAM
+  prevent control activation. Owner and write verification still apply.
+
+If you encounter a problem, leave all switches off and use Copy Diagnostics
+when you can move in the main campaign. Include the Resource checks line,
+your active mods and exact symptom. If testing a particular control, use
+Start log, reproduce the issue, press Mark and Stop log. Review the log
+before sharing. Avoid enabling two tools that refill the same resource.
 
 Campaign controls
 -----------------
@@ -113,10 +147,11 @@ retry once immediately. It checks the player and capacity again. If EVE
 is still changing, the trainer checks again on the next update. The same
 logic applies across plasmids and needs no extra switch.
 
-Unlimited ADAM keeps at least 500 ADAM. Unlimited Money refills to at least
-your base wallet limit. You still need enough for each purchase.
+Unlimited ADAM keeps at least 500 ADAM. Unlimited Money refills to the
+wallet limit or $9,999, whichever is lower. You need enough for each
+purchase.
 
-Unlimited Ammo/Fuel maintains the total supply of each recognized ammo
+Unlimited Ammo/Fuel tracks up to 10,000 units of each recognized ammo
 type you have. Pick up missing types first. Hold attack to consume drill
 fuel. Tapping attack swings the drill.
 
@@ -186,31 +221,20 @@ This SHA-256 identifies the game EXE. The trainer EXE and ZIP have
 separate checksums. All paths require the expected game filename,
 at least six checks in memory and a validated campaign player.
 
-v1.0.5 passed 579 offline checks, 105 diagnostic checks, panel tests
-and two EVE simulations using 2,170 recorded decreases each. A test
-build simulated unknown reference hashes against the original signed
-EXE. A separate resource edit passed the structural check and failed
-publisher verification as expected. No altered game was launched.
+v1.0.6 passed 579 campaign, 117 mod compatibility and 105 diagnostic
+assertions on one Windows PC. Tests used synthetic player data and
+inventories, the installed reference game file for identification, 35
+offscreen interface renders, and two replays of 2,170 EVE decreases.
+All seven switches start off. These checks did not launch the game.
 
-On one PC the release trainer connected to Inner Persephone with
-Connected / Layout verified on Steam build 27329463. The optional
---verify-layout argument required the extra checks on the known file.
-It only adds checks. Normal startup selects the checks automatically.
-All seven switches stayed off. This tested connection and readings.
-The game remained on the loading screen after normal close attempts
-and the test process had to be stopped. The cause is unknown. All
-save hashes matched afterward. No second genuine signed variant or
-other store was available to verify.
+The Deep Pockets scenario was simulated. Its actual in-game values and
+interactions with other mods remain unverified. A second PC, other stores,
+other signed game variants and DLC have not been tested for v1.0.6.
 
-On v1.0.2, the player tested continuous use of Electro Bolt 3, Incinerate 3
-and Winter's Blast 3 in that order. The trainer logged 1,715 verified EVE
-refills. All 74 retries recovered, with no verification warnings during
-those holds. Plasmid names come from the player's test sequence.
-
-Earlier live tests on one PC covered 15 firearm ammo types and a same-save
-reload. Camera recovery during an interruption is simulation-tested only.
-Other PCs, DLC, full campaign playthroughs, level travel and individual
-research rewards have not been verified for this release.
+Earlier v1.0.5 gameplay testing on the reference Steam installation
+included refills and magazine transfers in Inner Persephone. Research
+was already complete. An earlier exit stalled during loading. A later
+test exited normally. These observations apply to the prior release.
 
 This is an unofficial fan tool. OpenAI Codex generated the trainer code
 and interface under human direction and helped write this documentation.

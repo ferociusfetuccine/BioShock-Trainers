@@ -12,6 +12,12 @@ struct Owner {
 }
 
 sealed class Field {
+    public const int MoneyLimit=9999, AmmoLimit=10000;
+    // Large integer supplies are observations, never writable targets. Keep
+    // their exact quantity separate from the bounded refill calculation.
+    public readonly long ExcessCount, WalletCapacity;
+    public long Count {get{return ExcessCount!=0?ExcessCount:(long)Value;}}
+    public string Amount {get{return ExcessCount!=0?ExcessCount.ToString():Value.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture);}}
     public readonly Feature Kind;
     public readonly long Address, ItemClass, ItemIndex;
     public readonly string Name;
@@ -24,18 +30,19 @@ sealed class Field {
     }
 
     public Field(Feature kind, string name, long address, float value, float minimum,
-                 long itemClass=0, long itemIndex=0, int ammoSlot=0) {
+                 long itemClass=0, long itemIndex=0, int ammoSlot=0, long excessCount=0, long walletCapacity=0) {
         Kind=kind; Name=name; Address=address; Value=value; Minimum=minimum;
         ItemClass=itemClass; ItemIndex=itemIndex; AmmoSlot=ammoSlot;
+        ExcessCount=excessCount; WalletCapacity=walletCapacity;
         if(!Valid(value) || !Valid(minimum)) throw new InvalidOperationException("Unexpected "+name+" reading.");
     }
     public bool Valid(float x) {
         switch(Kind) {
             case Feature.Health: return x>0 && x<=100000;
             case Feature.Eve: return x>=0 && x<=10000;
-            case Feature.Money: return x>=0 && x<=9999 && x==(int)x;
+            case Feature.Money: return x>=0 && x<=MoneyLimit && x==(int)x;
             case Feature.Adam: return x>=0 && x<=99999 && x==(int)x;
-            case Feature.Ammo: return x>=0 && x<=10000 && x==(int)x;
+            case Feature.Ammo: return x>=0 && x<=AmmoLimit && x==(int)x;
             default: return false;
         }
     }
@@ -43,13 +50,54 @@ sealed class Field {
         return f!=null && f.Kind==Kind && f.Address==Address && f.ItemClass==ItemClass &&
             f.ItemIndex==ItemIndex && f.Name==Name;
     }
-    public bool Same(Field f) {return SameSlot(f) && f.Minimum==Minimum;}
+    public bool Same(Field f) {return SameSlot(f) && f.Minimum==Minimum && f.WalletCapacity==WalletCapacity;}
     public bool UpgradedTo(Field f) {
         return (Kind==Feature.Health || Kind==Feature.Eve) && SameSlot(f) && f.Minimum>Minimum;
     }
 }
 
+sealed class PlayerCheckFailure : InvalidOperationException {
+    public readonly PlayerReadings Readings;
+    public PlayerCheckFailure(PlayerReadings r,string reason):base(reason){Readings=r;}
+}
+
+// Parse integer capacities before converting anything to float. A wallet
+// failure never creates a writable Money field or substitutes a guessed cap.
+sealed class PlayerReadings {
+    public float Health,MaxHealth,Eve,MaxEve;
+    public long Wallet,Cash,Adam;
+    public string MoneyIssue {
+        get {
+            if(Wallet<=0 || Wallet>Int32.MaxValue)return "Wallet capacity is unsupported.";
+            if(Cash<0 || Cash>Wallet)return "Balance is outside the wallet limit.";
+            return null;
+        }
+    }
+    public bool Extended {get{return MoneyIssue==null && Wallet>Field.MoneyLimit;}}
+    public void AddTo(Snapshot s,long player){
+        if(!(Health>0 && Health<=100000))throw new PlayerCheckFailure(this,
+            Health==0?"Waiting for a living player":"Invalid health reading");
+        if(!(MaxHealth>=1 && MaxHealth<=5000))throw new PlayerCheckFailure(this,"Invalid health capacity");
+        if(!(MaxEve>=1 && MaxEve<=2000))throw new PlayerCheckFailure(this,"Invalid EVE capacity");
+        if(!(Eve>=0 && Eve<=10000))throw new PlayerCheckFailure(this,"Invalid EVE reading");
+        if(Adam<0 || Adam>99999)throw new PlayerCheckFailure(this,"Invalid ADAM reading");
+        s.PlayerData=this;
+        s.Fields.Add(new Field(Feature.Health,"Health",player+0x5dc,Health,MaxHealth));
+        s.Fields.Add(new Field(Feature.Eve,"EVE",player+0xcc0,Eve,MaxEve));
+        s.Fields.Add(new Field(Feature.Adam,"ADAM",player+0xcbc,Adam,500));
+        if(MoneyIssue==null)
+            s.Fields.Add(new Field(Feature.Money,"Money",player+0xcb4,
+                Math.Min(Cash,Field.MoneyLimit),Math.Min(Wallet,Field.MoneyLimit),
+                excessCount:Cash>Field.MoneyLimit?Cash:0,walletCapacity:Wallet));
+    }
+}
+
 sealed class Snapshot {
+    public PlayerReadings PlayerData;
+    public bool MoneyUnavailable {get{return PlayerData!=null && PlayerData.MoneyIssue!=null;}}
+    public long InvalidAmmoCount;
+    public bool HighAmmo {get{return Fields.Exists(f=>f.Kind==Feature.Ammo && f.ExcessCount!=0);}}
+    public int AmmoCount {get{return Fields.Count-(MoneyUnavailable?3:4);}}
     public Owner Owner;
     public readonly List<Field> Fields=new List<Field>();
     public readonly HashSet<string> OwnedWeapons=new HashSet<string>();
@@ -96,7 +144,8 @@ interface ICampaign {
 // Only for a lost campaign detected before an attempted write. A failure once
 // a write has started must stop the session, including any automatic resume.
 sealed class CampaignChangingException : InvalidOperationException {
-    public CampaignChangingException(string reason):base(reason){}
+    public readonly PlayerCheckFailure Failure;
+    public CampaignChangingException(string reason,PlayerCheckFailure failure=null):base(reason){Failure=failure;}
 }
 
 sealed partial class Game : ICampaign {
@@ -136,19 +185,20 @@ sealed partial class Game : ICampaign {
         Need(U(manager+0x40)==player && U(inv+0x40)==player);
         s.Owner=new Owner{Level=level, Controller=controller, Player=player, Index=Word(b,4), Inventory=inv};
 
-        float hp=BitConverter.ToSingle(b,0x5dc), maxHp=BitConverter.ToSingle(b,0x71c);
-        float eve=BitConverter.ToSingle(b,0xcc0), maxEve=BitConverter.ToSingle(b,0xcc4);
-        long wallet=Word(b,0xcb8);
-        Need(hp>0 && maxHp>=1 && maxHp<=5000 && maxEve>=1 && maxEve<=2000 &&
-            wallet>0 && wallet<=9999,"Waiting for a living player with valid capacities.");
-        s.Fields.Add(new Field(Feature.Health,"Health",player+0x5dc,hp,maxHp));
-        s.Fields.Add(new Field(Feature.Eve,"EVE",player+0xcc0,eve,maxEve));
-        s.Fields.Add(new Field(Feature.Adam,"ADAM",player+0xcbc,Word(b,0xcbc),500));
-        s.Fields.Add(new Field(Feature.Money,"Money",player+0xcb4,Word(b,0xcb4),wallet));
+        ReadPlayer(s,b,player);
         ReadInventory(s,b,Delta,U,Read);
         Need(U(view+0x48)==controller && U(controller+0x478)==player && U(player+4)==s.Owner.Index &&
             U(engine+0x118)==level && U(manager+0x44)==inv);
         return s;
+    }
+
+    internal static void ReadPlayer(Snapshot s,byte[] b,long player){
+        var readings=new PlayerReadings{
+            Health=BitConverter.ToSingle(b,0x5dc), MaxHealth=BitConverter.ToSingle(b,0x71c),
+            Eve=BitConverter.ToSingle(b,0xcc0), MaxEve=BitConverter.ToSingle(b,0xcc4),
+            Cash=Word(b,0xcb4), Wallet=Word(b,0xcb8), Adam=Word(b,0xcbc)
+        };
+        readings.AddTo(s,player);
     }
 
     // Keep a rejected inventory separate from the four player resources. The same
@@ -157,7 +207,7 @@ sealed partial class Game : ICampaign {
         Func<long,long> word,Func<long,int,byte[]> read) {
         try { ReadAmmo(s,player,delta,word,read); }
         catch(InvalidOperationException ex) {
-            s.Fields.RemoveRange(4,s.Fields.Count-4);
+            s.Fields.RemoveAll(f=>f.Kind==Feature.Ammo);
             s.OwnedWeapons.Clear();s.OtherWeapons=0;s.SelectedWeapon=null;
             s.Equipped=null;s.Magazine=0;s.DeferredAmmo=null;
             s.AmmoUnavailable=true;
@@ -255,7 +305,12 @@ sealed partial class Game : ICampaign {
             string name=definition.Item1;
             Need(seen.Add(type),"Duplicate "+name+" stack.");
             long qty=Word(data,0x54);
-            var field=new Field(Feature.Ammo,name,item+0x54,qty,name=="Drill fuel"?100:2,type,Word(data,4),definition.Item2);
+            if(qty>Int32.MaxValue){
+                s.InvalidAmmoCount=qty;
+                throw new InvalidOperationException("Unsupported "+name+" quantity.");
+            }
+            var field=new Field(Feature.Ammo,name,item+0x54,Math.Min(qty,Field.AmmoLimit),
+                name=="Drill fuel"?100:2,type,Word(data,4),definition.Item2,qty>Field.AmmoLimit?qty:0);
             s.Fields.Add(field);
             if(type==selected) s.Equipped=field;
         }
@@ -289,18 +344,19 @@ sealed partial class Game : ICampaign {
     // Live and simulated campaigns share the entire validation and write sequence.
     internal static ChangeResult ApplyChange(Snapshot expected,Field field,float target,
             Func<Snapshot> sample,Func<Field,float> read,Func<Field,byte[],bool> write) {
-        Need(field.Valid(target) && target>0 && expected.Find(field.Address)==field,"Invalid target.");
+        Need(field.Valid(target) && target>0 && expected.Find(field.Address)==field &&
+            field.ExcessCount==0 && (field.WalletCapacity==0 || target<=field.WalletCapacity),"Invalid target.");
         Snapshot before;
         try {before=sample();}
-        catch(InvalidOperationException e){throw new CampaignChangingException(e.Message);}
+        catch(InvalidOperationException e){throw new CampaignChangingException(e.Message,e as PlayerCheckFailure);}
         Field current=before.Find(field.Address);
         if(!before.Owner.Equals(expected.Owner))throw new CampaignChangingException("Resource owner changed.");
         // Let the next poll discover upgrades and inventory replacements.
         // Never write through an outdated snapshot, even for the same player.
-        if(field.UpgradedTo(current) || (field.Kind==Feature.Ammo && !field.Same(current)))
+        if(field.UpgradedTo(current) || ((field.Kind==Feature.Ammo || field.Kind==Feature.Money) && !field.Same(current)))
             return new ChangeResult(ChangeStatus.Mismatch,"resource changed before write",current==null?float.NaN:current.Value);
         Need(field.Same(current),"Resource changed.");
-        if(current.Value!=field.Value)return BeforeChange(field,target,current.Value,"pre-write sample");
+        if(current.ExcessCount!=0 || current.Value!=field.Value)return BeforeChange(field,target,current.Value,"pre-write sample");
         bool real=field.Kind==Feature.Health || field.Kind==Feature.Eve;
         byte[] bytes=real?BitConverter.GetBytes(target):BitConverter.GetBytes((int)target);
         float guard=read(field);
@@ -318,7 +374,7 @@ sealed partial class Game : ICampaign {
         if(field.UpgradedTo(result) || (field.Kind==Feature.Ammo && !field.Same(result)))
             return new ChangeResult(ChangeStatus.Mismatch,"resource changed after write",result==null?float.NaN:result.Value,immediate);
         Need(field.Same(result),"Resource changed during verification.");
-        if(result.Value==target)return ChangeResult.Checked(true,result.Value);
+        if(result.ExcessCount==0 && result.Value==target)return ChangeResult.Checked(true,result.Value);
         if(eve && immediate==target && result.Value<target && result.Value>field.Value)
             return new ChangeResult(ChangeStatus.EveAfterReadback,"after target readback",result.Value,immediate);
         return new ChangeResult(ChangeStatus.Mismatch,"post-write verification",result.Value,immediate);

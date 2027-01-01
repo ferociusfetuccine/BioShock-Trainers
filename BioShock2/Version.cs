@@ -5,6 +5,6 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion(TrainerVersion.Number)]
 
 internal static class TrainerVersion {
-    public const string Number = "1.0.5";
+    public const string Number = "1.0.6";
     public const string Label = "v" + Number;
 }

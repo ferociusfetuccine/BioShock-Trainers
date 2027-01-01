@@ -176,26 +176,35 @@ sealed class PanelApp {
         for(int k=0;k<5;k++){
             bool on=session.Active[k];
             bool waiting=session.Pending[k] || (k==4 && session.AmmoPaused);
-            var field=s==null?null:k==4?s.Equipped:s.Fields[k];
-            switches[k].IsEnabled=waiting || (s!=null && (k!=4 || on || s.AmmoReady));
+            var field=s==null?null:k==4?s.Equipped:s.Get((Feature)k);
+            switches[k].IsEnabled=waiting || (s!=null && (k==4?on || s.AmmoReady:field!=null));
             switches[k].Tag=waiting?"Waiting":null;
             switches[k].IsChecked=on || waiting;
             string value=field==null?"—":(k==3?"$":"")+field.Value.ToString("#,0.##");
+            if(field!=null && field.ExcessCount!=0)value=(k==3?"$":"")+field.Count.ToString("N0");
             string note=hints[k];
+            if(k==3 && s!=null && s.PlayerData!=null){
+                if(s.MoneyUnavailable)note=s.PlayerData.MoneyIssue+" Money off.";
+                else if(s.PlayerData.Extended)note="Extended wallet · Refills up to $9,999";
+            }
             if(k<2 && field!=null)note="Capacity "+field.Minimum.ToString("#,0.##")+" · Follows upgrades";
             if(k==4 && s!=null) {
-                if(s.AmmoUnavailable)note="Waiting for a valid inventory.";
+                if(s.InvalidAmmoCount!=0)note="Unsupported ammo quantity. Copy diagnostics.";
+                else if(s.AmmoUnavailable)note="Waiting for a valid inventory.";
                 else if(!s.AmmoReady && !on)note="Collect ammunition or drill fuel first.";
                 else if(field!=null && field.Name=="Drill fuel")note="Drill fuel · Hold attack to drill. Tap to swing.";
                 else if(field!=null)note=field.Name+" total · Includes loaded rounds";
-                else if(s.Fields.Count>4){
-                    value=GameplayLog.Count(s.Fields.Count-4,"type");
+                else if(s.AmmoCount>0){
+                    value=GameplayLog.Count(s.AmmoCount,"type");
                     note="Total ammunition and drill fuel.";
                 }else note="Waiting for supported ammo or fuel.";
+                if(s.HighAmmo)note="Large stacks · Refills up to 10,000";
             }
             notes[k].Text=waiting?(k==4 && s!=null?"Resumes when ammo is ready. Switch off to cancel.":
                 "Waiting for a stable player. Switch off to cancel."):note;
             values[k].Foreground=waiting?gold:on?sea:light;
+            notes[k].Foreground=k==3 && s!=null && s.MoneyUnavailable?gold:muted;
+            values[k].FontSize=value.Length>10?13:16;
             values[k].Text=waiting?"Waiting":value;
             int hits=session.Refills[k];
             totals[k].Text=hits+(hits==1?" refill":" refills");

@@ -28,7 +28,7 @@ static class Magazine {
     }
     public static bool Eligible(Snapshot s,int target){
         return target>0 && target<=Limit(s) && s.Magazine>0 && s.Magazine<target &&
-            target<=s.Equipped.Value;
+            target<=s.Equipped.Count;
     }
     // Both the live writer and the fixture tests run this transaction.
     public static bool Transfer(Snapshot s,int target,Func<Snapshot> sample,
@@ -36,13 +36,13 @@ static class Magazine {
         if(!Eligible(s,target))return false;
         Snapshot latest;
         try {latest=sample();}catch(InvalidOperationException){return false;}
-        if(!Same(s,latest) || s.Magazine!=latest.Magazine || s.Equipped.Value!=latest.Equipped.Value ||
+        if(!Same(s,latest) || s.Magazine!=latest.Magazine || s.Equipped.Count!=latest.Equipped.Count ||
             !Eligible(latest,target) || !transfer(latest,target))return false;
         Snapshot after=sample();
         if(!Same(latest,after))return false;
-        if(after.Magazine==target && after.Equipped.Value==latest.Equipped.Value)return true;
+        if(after.Magazine==target && after.Equipped.Count==latest.Equipped.Count)return true;
         // A shot or pickup can land during readback. Never replay the old target.
-        if(after.Equipped.Value!=latest.Equipped.Value)return false;
+        if(after.Equipped.Count!=latest.Equipped.Count)return false;
         throw new InvalidOperationException("Loaded count did not verify.");
     }
 }
@@ -63,7 +63,7 @@ sealed partial class Game : IMagazineSource {
             U(w+0x47c)!=p || U(w+0x628)!=s.ClipSize ||
             U(f.Address-0x50)!=f.ItemIndex || U(f.Address-4)!=f.ItemClass ||
             U(w+0x504)!=f.ItemClass || U(w+0x508)!=f.ItemClass ||
-            U(p+0x704)!=w || U(f.Address)!=f.Value || U(w+0x510)!=s.Magazine)return false;
+            U(p+0x704)!=w || U(f.Address)!=f.Count || U(w+0x510)!=s.Magazine)return false;
         IntPtr written;
         Need(WriteProcessMemory(handle,(IntPtr)(w+0x510),BitConverter.GetBytes(target),(IntPtr)4,out written) &&
             written.ToInt64()==4,"Magazine transfer failed.");
